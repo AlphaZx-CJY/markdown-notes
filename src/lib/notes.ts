@@ -85,6 +85,7 @@ export async function createNote(categoryId: string | null = null): Promise<Note
     createdAt: now,
     updatedAt: now,
     revision: 1,
+    deletedAt: null,
   };
   await db.transaction('rw', [db.notes, db.stats], async () => {
     await db.notes.add(note);
@@ -142,6 +143,29 @@ export async function toggleNotePin(note: Note): Promise<void> {
 }
 
 export async function deleteNote(noteId: string): Promise<void> {
+  const note = await db.notes.get(noteId);
+  if (!note) return;
+  const now = Date.now();
+  await db.notes.put({ ...note, deletedAt: now, updatedAt: now, revision: note.revision + 1 });
+  notifyDataChanged();
+}
+
+export async function restoreNote(noteId: string): Promise<void> {
+  const note = await db.notes.get(noteId);
+  if (!note) throw new Error('回收站中的笔记不存在或已恢复。');
+  const category = note.categoryId ? await db.categories.get(note.categoryId) : null;
+  const now = Date.now();
+  await db.notes.put({
+    ...note,
+    categoryId: note.categoryId && category ? note.categoryId : null,
+    deletedAt: null,
+    updatedAt: now,
+    revision: note.revision + 1,
+  });
+  notifyDataChanged();
+}
+
+export async function purgeNote(noteId: string): Promise<void> {
   await db.transaction(
     'rw',
     [db.notes, db.assets, db.versions, db.stats, db.activity],
@@ -151,6 +175,24 @@ export async function deleteNote(noteId: string): Promise<void> {
       await db.versions.where('noteId').equals(noteId).delete();
       await db.stats.delete(noteId);
       await db.activity.where('noteId').equals(noteId).delete();
+    },
+  );
+  notifyDataChanged();
+}
+
+export async function emptyRecycleBin(): Promise<void> {
+  const deleted = await db.notes.filter((note) => Boolean(note.deletedAt)).toArray();
+  await db.transaction(
+    'rw',
+    [db.notes, db.assets, db.versions, db.stats, db.activity],
+    async () => {
+      for (const note of deleted) {
+        await db.notes.delete(note.id);
+        await db.assets.where('noteId').equals(note.id).delete();
+        await db.versions.where('noteId').equals(note.id).delete();
+        await db.stats.delete(note.id);
+        await db.activity.where('noteId').equals(note.id).delete();
+      }
     },
   );
   notifyDataChanged();

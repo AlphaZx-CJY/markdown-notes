@@ -4264,6 +4264,26 @@ select:focus-visible {
   .relation-panel { flex-basis: 260px; width: 260px; }
 }
 
+/* Recycle bin --------------------------------------------------------------- */
+.recycle-summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.recycle-summary p { color: var(--muted); font-size: 12px; line-height: 1.7; }
+.recycle-summary .button { flex: 0 0 auto; }
+.recycle-list { display: grid; gap: 6px; max-height: min(58vh, 540px); overflow-y: auto; }
+.recycle-item { display: flex; align-items: center; gap: 16px; padding: 12px; border-bottom: 1px solid var(--line); }
+.recycle-note-copy { display: grid; flex: 1; min-width: 0; gap: 4px; }
+.recycle-note-copy strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.recycle-note-copy span { color: var(--muted); font-size: 12px; }
+.recycle-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.dialog-loading { display: grid; place-items: center; min-height: 120px; color: var(--muted); font-size: 14px; }
+@media screen and (max-width: 600px) {
+  .recycle-summary, .recycle-item { align-items: flex-start; flex-direction: column; }
+  .recycle-actions { width: 100%; justify-content: flex-end; }
+}
+
+.format-tools { padding-right: 8px; border-right: 1px solid var(--line); }
+.format-tools > button span { display: none; }
+.format-tools > button { min-width: 30px; padding-right: 7px; padding-left: 7px; }
+
 /* Inline find and replace --------------------------------------------------- */
 .editor-layout > .inline-search { display: block; }
 .inline-search-main {

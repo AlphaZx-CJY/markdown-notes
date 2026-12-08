@@ -19,9 +19,11 @@ interface SidebarProps {
   onNew: (categoryId?: string | null) => void;
   onSearch: () => void;
   onSettings: () => void;
+  onTrash: () => void;
+  deletedCount?: number;
 }
 
-export function Sidebar({ notes, categories, selectedNoteId, isHome, mobileOpen, backupStatus, onCloseMobile, onHome, onOpen, onNew, onSearch, onSettings }: SidebarProps) {
+export function Sidebar({ notes, categories, selectedNoteId, isHome, mobileOpen, backupStatus, onCloseMobile, onHome, onOpen, onNew, onSearch, onSettings, onTrash, deletedCount = 0 }: SidebarProps) {
   const [managing, setManaging] = useState(false);
   const [newCategory, setNewCategory] = useState('');
   const [movingNote, setMovingNote] = useState<Note | null>(null);
@@ -94,6 +96,7 @@ export function Sidebar({ notes, categories, selectedNoteId, isHome, mobileOpen,
         <div className="sidebar-actions">
           <button className={`nav-item ${isHome ? 'active' : ''}`} onClick={() => { onHome(); onCloseMobile(); }}><Home size={17} />首页</button>
           <button className="nav-item" onClick={onSearch}><Search size={17} />全局搜索<kbd>⇧ F</kbd></button>
+          <button className="nav-item" onClick={onTrash}><Trash2 size={17} />回收站{deletedCount > 0 && <small>{deletedCount}</small>}</button>
           <button className="new-note-button" onClick={() => onNew()}><Plus size={17} />新建笔记<span>Ctrl Alt N</span></button>
         </div>
         <div className="sidebar-scroll">

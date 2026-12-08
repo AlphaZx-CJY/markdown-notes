@@ -2,14 +2,21 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
+  Bold,
   Check,
   ChevronDown,
   ChevronUp,
   Clipboard,
+  Code2,
   Copy,
   Download,
+  Heading1,
+  Heading2,
+  Italic,
+  Link,
   History,
   ImagePlus,
+  List,
   ListFilter,
   PanelRightClose,
   PanelRightOpen,
@@ -18,6 +25,7 @@ import {
   ReplaceAll,
   Save,
   Search,
+  TextQuote,
   Trash2,
   Video,
   X,
@@ -102,6 +110,7 @@ export function NoteWorkspace({ note, notes, categories, jumpRequest, onHome, on
   }, []);
 
   useEffect(() => {
+    if (dirtyRef.current) return;
     setTitle(note.title);
     setContent(note.content);
     titleRef.current = note.title;
@@ -360,6 +369,16 @@ export function NoteWorkspace({ note, notes, categories, jumpRequest, onHome, on
       </header>
 
       <div className="workspace-toolbar">
+        <div className="toolbar-group editor-tools format-tools">
+          <button aria-label="粗体" title="粗体" onClick={() => editorRef.current?.format('bold')}><Bold size={16} /><span>粗体</span></button>
+          <button aria-label="斜体" title="斜体" onClick={() => editorRef.current?.format('italic')}><Italic size={16} /><span>斜体</span></button>
+          <button aria-label="一级标题" title="一级标题" onClick={() => editorRef.current?.format('heading-1')}><Heading1 size={16} /><span>H1</span></button>
+          <button aria-label="二级标题" title="二级标题" onClick={() => editorRef.current?.format('heading-2')}><Heading2 size={16} /><span>H2</span></button>
+          <button aria-label="链接" title="插入链接" onClick={() => editorRef.current?.format('link')}><Link size={16} /><span>链接</span></button>
+          <button aria-label="行内代码" title="行内代码" onClick={() => editorRef.current?.format('inline-code')}><Code2 size={16} /><span>代码</span></button>
+          <button aria-label="列表" title="无序列表" onClick={() => editorRef.current?.format('bullet')}><List size={16} /><span>列表</span></button>
+          <button aria-label="引用" title="引用" onClick={() => editorRef.current?.format('quote')}><TextQuote size={16} /><span>引用</span></button>
+        </div>
         <div className="toolbar-group editor-tools">
           <button onClick={() => fileInputRef.current?.click()} title="插入图片或视频"><ImagePlus size={16} /><span>媒体</span></button>
           <button onClick={insertDirectVideo} title="插入 HTTPS 视频直链"><Video size={16} /><span>视频链接</span></button>
@@ -427,8 +446,8 @@ export function NoteWorkspace({ note, notes, categories, jumpRequest, onHome, on
       {showVersions && <Suspense fallback={<div className="modal-backdrop"><div className="modal-panel history-loading">正在加载版本历史…</div></div>}>
         <VersionHistory currentContent={content} versions={versions} assets={assets} notes={notes} onClose={() => setShowVersions(false)} onRestore={restore} />
       </Suspense>}
-      {showDelete && <ConfirmDialog title="删除这篇笔记？" description={`“${title}”及其附件、${versions.length} 个版本和统计将被删除。目录中已备份的文件会移入 _trash，建议先导出 Markdown。`} confirmLabel="删除笔记" destructive onClose={() => setShowDelete(false)} onConfirm={() => {
-        void deleteNote(note.id).then(() => { setShowDelete(false); showToast('笔记已删除'); onHome(); }).catch((error: Error) => showToast(error.message, 'error'));
+      {showDelete && <ConfirmDialog title="将笔记移至回收站？" description={`“${title}”将进入回收站，附件、${versions.length} 个版本和统计都会保留，可以随时恢复。`} confirmLabel="移至回收站" destructive onClose={() => setShowDelete(false)} onConfirm={() => {
+        void deleteNote(note.id).then(() => { setShowDelete(false); showToast('已移至回收站'); onHome(); }).catch((error: Error) => showToast(error.message, 'error'));
       }} />}
       {showLineJump && <div className="line-jump-popover">
         <form onSubmit={(event) => { event.preventDefault(); jumpToLine(); }}>

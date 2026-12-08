@@ -16,6 +16,7 @@ export interface Note {
   createdAt: number;
   updatedAt: number;
   revision: number;
+  deletedAt?: number | null;
 }
 
 export interface Asset {

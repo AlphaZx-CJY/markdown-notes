@@ -2,13 +2,19 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AlertTriangle, GitFork, Home, Menu, Plus, Search, Settings } from 'lucide-react';
 import { db } from './lib/db';
-import { createNote, initializeDatabase } from './lib/notes';
+import { createNote, initializeDatabase, updateNote } from './lib/notes';
 import { useBackup } from './hooks/useBackup';
 import { showToast } from './lib/toast';
 import { Dashboard } from './components/home/Dashboard';
 import { GlobalSearchDialog } from './components/search/GlobalSearchDialog';
+import { CommandCenter, type CommandCenterCommandId } from './components/search/CommandCenter';
+import { getNoteTemplate, type NoteTemplateId } from './lib/templates';
+import { createVersion } from './lib/versions';
+import { downloadBlob, safeFileName } from './lib/utils';
 import type { JumpRequest } from './components/notes/NoteWorkspace';
 import { Sidebar } from './components/notes/Sidebar';
+import { RecycleBinDialog } from './components/notes/RecycleBinDialog';
+import { emptyRecycleBin, purgeNote, restoreNote } from './lib/notes';
 import { ToastHost } from './components/ToastHost';
 
 const NoteWorkspace = lazy(preloadNoteWorkspace);
@@ -44,11 +50,13 @@ export default function App() {
   const [route, setRoute] = useState(currentRoute);
   const [searchMode, setSearchMode] = useState<'global' | 'quick' | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | undefined>();
   const backup = useBackup();
-  const notes = useLiveQuery(() => db.notes.toArray(), [], []) ?? [];
+  const notes = useLiveQuery(() => db.notes.filter((note) => !note.deletedAt).toArray(), [], []) ?? [];
+  const deletedNotes = useLiveQuery(async () => (await db.notes.filter((note) => Boolean(note.deletedAt)).sortBy('deletedAt')).reverse(), [], []) ?? [];
   const categories = useLiveQuery(() => db.categories.toArray(), [], []) ?? [];
   const stats = useLiveQuery(() => db.stats.toArray(), [], []) ?? [];
   const activity = useLiveQuery(() => db.activity.toArray(), [], []) ?? [];
@@ -95,6 +103,47 @@ export default function App() {
     }
   }, [openNote]);
 
+  const executeCommand = useCallback(async (commandId: CommandCenterCommandId) => {
+    try {
+      if (commandId === 'open-trash') {
+        setTrashOpen(true);
+        return;
+      }
+      if (commandId === 'open-settings') {
+        setSettingsOpen(true);
+        return;
+      }
+      if (commandId === 'new-note') {
+        await newNote();
+        return;
+      }
+      if (commandId.startsWith('template-')) {
+        const templateId = commandId.slice('template-'.length) as NoteTemplateId;
+        const template = getNoteTemplate(templateId);
+        const note = await createNote();
+        await updateNote(note.id, { title: template.title, content: template.content });
+        openNote(note.id);
+        showToast('已按模板创建笔记');
+        return;
+      }
+      if (!selectedNote) return;
+      if (commandId === 'save-version') {
+        const version = await createVersion(selectedNote.id, 'manual', '命令中心版本');
+        showToast(version ? '版本已保存' : '内容没有变化，无需重复建版', version ? 'success' : 'info');
+        return;
+      }
+      if (commandId === 'export-current') {
+        downloadBlob(
+          new Blob([selectedNote.content], { type: 'text/markdown;charset=utf-8' }),
+          `${safeFileName(selectedNote.title, '笔记')}.md`,
+        );
+        showToast('Markdown 已导出');
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '命令执行失败', 'error');
+    }
+  }, [newNote, openNote, selectedNote]);
+
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
@@ -125,6 +174,8 @@ export default function App() {
         onNew={(categoryId) => void newNote(categoryId ?? null)}
         onSearch={() => setSearchMode('global')}
         onSettings={() => setSettingsOpen(true)}
+        onTrash={() => setTrashOpen(true)}
+        deletedCount={deletedNotes.length}
       />
       <main className="main-shell">
         <header className="topbar">
@@ -155,10 +206,40 @@ export default function App() {
           )}
         </div>
       </main>
-      {searchMode && <GlobalSearchDialog notes={notes} categories={categories} quickOpen={searchMode === 'quick'} onClose={() => setSearchMode(null)} onOpen={openNote} />}
+      {searchMode === 'quick' && <CommandCenter notes={notes} categories={categories} currentNote={selectedNote} onClose={() => setSearchMode(null)} onOpen={openNote} onCommand={(commandId) => void executeCommand(commandId)} />}
+      {searchMode === 'global' && <GlobalSearchDialog notes={notes} categories={categories} quickOpen={false} onClose={() => setSearchMode(null)} onOpen={openNote} />}
       <Suspense fallback={<div className="modal-backdrop"><div className="modal-panel dialog-loading" role="status">正在加载设置…</div></div>}>
         {settingsOpen && settings && <SettingsDialog settings={settings} backupStatus={backup} onSync={backup.syncNow} onClose={() => setSettingsOpen(false)} />}
       </Suspense>
+      {trashOpen && <RecycleBinDialog
+        notes={deletedNotes}
+        categories={categories}
+        onRestore={async (noteId) => {
+          try {
+            await restoreNote(noteId);
+            showToast('笔记已恢复');
+          } catch (error) {
+            showToast(error instanceof Error ? error.message : '恢复失败', 'error');
+          }
+        }}
+        onPurge={async (noteId) => {
+          try {
+            await purgeNote(noteId);
+            showToast('已彻底删除');
+          } catch (error) {
+            showToast(error instanceof Error ? error.message : '删除失败', 'error');
+          }
+        }}
+        onEmpty={async () => {
+          try {
+            await emptyRecycleBin();
+            showToast('回收站已清空');
+          } catch (error) {
+            showToast(error instanceof Error ? error.message : '清空失败', 'error');
+          }
+        }}
+        onClose={() => setTrashOpen(false)}
+      />}
       <ToastHost />
     </div>
   );

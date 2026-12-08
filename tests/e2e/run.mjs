@@ -15,6 +15,13 @@ const consoleErrors = [];
 page.on('pageerror', (error) => pageErrors.push(error.message));
 page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
 page.on('requestfailed', (request) => console.log('REQUEST FAILED:', request.url(), request.failure()));
+async function openBlankNote(locator) {
+  const previousHash = await page.evaluate(() => window.location.hash);
+  await locator.click();
+  await page.waitForFunction((previous) => window.location.hash !== previous, previousHash);
+  await expect(page.getByLabel('笔记标题')).toHaveValue('未命名笔记');
+  await expect(page.locator('.cm-content')).toBeVisible();
+}
 page.setDefaultTimeout(60000);
 
 async function assertGrayscale(selectors) {
@@ -44,8 +51,23 @@ try {
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.home-hero h1')).toContainText('让想法');
   await page.keyboard.press('Control+K');
-  await expect(page.getByRole('dialog', { name: '打开一篇笔记' })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: '命令中心' })).toBeVisible();
+  await page.getByLabel('搜索笔记或命令').fill('>日记');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('笔记标题')).toHaveValue(/日记/);
+  await expect(page.locator('.cm-content')).toContainText('今日待办');
+  await page.locator('.breadcrumb button').click();
+  await page.keyboard.press('Control+K');
+  await page.getByLabel('搜索笔记或命令').fill('>会议');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('笔记标题')).toHaveValue(/会议记录/);
+  await expect(page.locator('.cm-content')).toContainText('行动项');
+  await page.locator('.breadcrumb button').click();
+  await page.keyboard.press('Control+K');
+  await page.getByLabel('搜索笔记或命令').fill('>回收站');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: '回收站' })).toBeVisible();
+  await page.getByRole('button', { name: '关闭对话框' }).click();
   await page.keyboard.press('Control+Shift+F');
   await expect(page.getByRole('dialog', { name: '在所有笔记中搜索' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -113,8 +135,8 @@ try {
   assert.equal(desktopLayout.cardAnimation, 'none');
   assert.ok(desktopLayout.topbarBlur === 'none' || desktopLayout.topbarBlur === '');
   await assertGrayscale(['.nav-item', '.new-note-button', '.note-title', '.note-meta', '.category-header', '.sync-footer', '.breadcrumb', '.topbar-search', '.hero-date', '.hero-subtitle', '.note-card', '.note-card-category', '.note-card-title', '.note-card-excerpt', '.dashboard-card', '.heat-day', '.heatmap-header']);
-  await page.locator('.nav-item:not(.active)').hover();
-  const navHover = await page.locator('.nav-item:not(.active)').evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, borderWidth: getComputedStyle(element).borderTopWidth }));
+  await page.locator('.nav-item:not(.active)').first().hover();
+  const navHover = await page.locator('.nav-item:not(.active)').first().evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, borderWidth: getComputedStyle(element).borderTopWidth }));
   await page.locator('.topbar-new').hover();
   const iconHover = await page.locator('.topbar-new').evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, borderWidth: getComputedStyle(element).borderTopWidth }));
   assert.deepEqual(navHover, iconHover, '导航和图标按钮应使用相同无边框灰底 hover');
@@ -183,10 +205,26 @@ try {
   console.log('PASS Notion 首页、微软雅黑与热力图');
 
   const noteOpenStarted = performance.now();
-  await page.locator('.hero-actions .button-primary').click();
-  await expect(page.locator('.cm-content')).toBeVisible();
+  await openBlankNote(page.locator('.hero-actions .button-primary'));
   console.log(`PERF 新建并打开编辑器: ${(performance.now() - noteOpenStarted).toFixed(1)}ms（含自动化等待）`);
   await expect(page.locator('.mode-switch')).toHaveCount(0);
+  await page.locator('.cm-content').click();
+  await page.keyboard.insertText('格式化文本');
+  await page.keyboard.press('Control+A');
+  await page.getByRole('button', { name: '粗体', exact: true }).click();
+  await expect(page.locator('.cm-content')).toContainText('**格式化文本**');
+  await page.keyboard.press('Control+Z');
+  await page.keyboard.press('Control+A');
+  await page.getByRole('button', { name: '一级标题', exact: true }).click();
+  await expect(page.locator('.cm-live-heading-1')).toHaveText('格式化文本');
+  await page.getByTitle('复制完整 Markdown', { exact: true }).click();
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /# 格式化文本/);
+  await page.keyboard.press('Control+Z');
+  await page.keyboard.press('Control+A');
+  await page.getByRole('button', { name: '链接', exact: true }).click();
+  await page.getByTitle('复制完整 Markdown', { exact: true }).click();
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /\[格式化文本\]\(https:\/\/example.com\)/);
+  await openBlankNote(page.locator('.topbar-new'));
   await page.getByLabel('笔记标题').fill('人工智能阅读笔记');
   await page.getByLabel('笔记分类').selectOption('category-inbox');
   await page.locator('.cm-content').click();
@@ -441,8 +479,7 @@ try {
   await page.screenshot({ path: 'test-results/notion-home-after-editing.png', fullPage: true });
   console.log('PASS 刷新后的数据、常用笔记与活动热力图');
 
-  await page.locator('.topbar-new').click();
-  await expect(page.locator('.cm-content')).toBeVisible();
+  await openBlankNote(page.locator('.topbar-new'));
   await page.locator('.cm-content').click();
   await page.keyboard.insertText('# 删除测试\n\n```ts\nconst x = 1;\n```');
   await expect(page.locator('.save-state')).toContainText('已保存');
@@ -476,8 +513,7 @@ try {
   await expect(page.locator('.home-hero')).toBeVisible();
   const inboxCategory = page.locator('.category-shell').filter({ hasText: '随笔记' }).first();
   await inboxCategory.hover();
-  await page.getByRole('button', { name: '在随笔记下新建笔记' }).click();
-  await expect(page.locator('.cm-content')).toBeVisible();
+  await openBlankNote(page.getByRole('button', { name: '在随笔记下新建笔记' }));
   await expect(page.getByLabel('笔记分类')).toHaveValue('category-inbox');
   await page.getByLabel('笔记标题').fill('分类快捷笔记');
   await expect(page.locator('.save-state')).toContainText('已保存');
@@ -493,11 +529,36 @@ try {
   console.log('PASS 分类内新建与笔记快捷移动分类');
 
   await page.locator('.workspace-header-actions .icon-button[title="删除笔记"]').click();
-  const deleteDialog = page.getByRole('dialog', { name: '删除这篇笔记？' });
+  const deleteDialog = page.getByRole('dialog', { name: '将笔记移至回收站？' });
   await expect(deleteDialog).toBeVisible();
-  await expect(deleteDialog.getByRole('button', { name: '删除笔记', exact: true })).toHaveClass(/button-primary/);
-  await expect(deleteDialog.getByRole('button', { name: '删除笔记', exact: true })).not.toHaveClass(/button-danger/);
+  await expect(deleteDialog.getByRole('button', { name: '移至回收站', exact: true })).toHaveClass(/button-primary/);
+  await expect(deleteDialog.getByRole('button', { name: '移至回收站', exact: true })).not.toHaveClass(/button-danger/);
   await deleteDialog.getByRole('button', { name: '取消', exact: true }).click();
+
+  await page.locator('.workspace-header-actions .icon-button[title="删除笔记"]').click();
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog.getByRole('button', { name: '移至回收站', exact: true }).click();
+  await expect(page.locator('.toast').last()).toContainText('已移至回收站');
+  await page.keyboard.press('Control+K');
+  await page.getByLabel('搜索笔记或命令').fill('>回收站');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.recycle-item').filter({ hasText: '分类快捷笔记' })).toBeVisible();
+  await page.locator('.recycle-item').filter({ hasText: '分类快捷笔记' }).getByRole('button', { name: '恢复', exact: true }).click();
+  await expect(page.locator('.toast').last()).toContainText('笔记已恢复');
+  await page.getByRole('button', { name: '关闭对话框' }).click();
+  await quickNote.locator('.note-main').click();
+  await expect(page.getByLabel('笔记标题')).toHaveValue('分类快捷笔记');
+  await page.locator('.workspace-header-actions .icon-button[title="删除笔记"]').click();
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog.getByRole('button', { name: '移至回收站', exact: true }).click();
+  await page.getByRole('button', { name: '回收站', exact: false }).first().click();
+  await expect(page.locator('.recycle-item').filter({ hasText: '分类快捷笔记' })).toBeVisible();
+  await page.locator('.recycle-item').filter({ hasText: '分类快捷笔记' }).getByRole('button', { name: '彻底删除', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '彻底删除这篇笔记？' })).toBeVisible();
+  await page.getByRole('dialog', { name: '彻底删除这篇笔记？' }).getByRole('button', { name: '彻底删除', exact: true }).click();
+  await expect(page.locator('.recycle-item').filter({ hasText: '分类快捷笔记' })).toHaveCount(0);
+  await page.getByRole('button', { name: '关闭对话框' }).click();
+  console.log('PASS 命令中心模板、回收站恢复与彻底删除');
 
   if (baseURL.includes('127.0.0.1:5173')) {
     const delayedSettings = await browser.newPage({ viewport: { width: 1440, height: 1000 } });

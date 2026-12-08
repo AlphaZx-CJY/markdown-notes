@@ -2,7 +2,7 @@ import { File as NodeFile } from 'node:buffer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { syncDirectoryNow } from '../src/lib/directoryBackup';
 import { db } from '../src/lib/db';
-import { createNote, deleteNote, initializeDatabase, saveNoteEdit } from '../src/lib/notes';
+import { createNote, initializeDatabase, purgeNote, saveNoteEdit } from '../src/lib/notes';
 import { resetDatabase } from './helpers';
 
 class MemoryFileHandle {
@@ -88,7 +88,7 @@ describe('单向本地目录备份', () => {
     expect(manifest.application).toBe('markdown-notes');
     expect(await files.get(`notes/${note.id}/note.md`)!.text()).toContain('# 持久化内容');
 
-    await deleteNote(note.id);
+    await purgeNote(note.id);
     expect(await syncDirectoryNow()).toBe(true);
     files = root.flatten();
     expect(files.has(`notes/${note.id}/note.md`)).toBe(false);

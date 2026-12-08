@@ -32,6 +32,9 @@ export class NotesDatabase extends Dexie {
       settings: 'key',
       syncStates: 'key, updatedAt',
     });
+    this.version(2).stores({
+      notes: 'id, categoryId, updatedAt, pinned, pinnedAt, deletedAt',
+    });
   }
 }
 

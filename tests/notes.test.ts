@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/lib/db';
-import { createCategory, createNote, deleteCategory, deleteNote, initializeDatabase, openNote, saveAsset, saveNoteEdit, toggleNotePin } from '../src/lib/notes';
+import { createCategory, createNote, deleteCategory, deleteNote, initializeDatabase, openNote, purgeNote, saveAsset, saveNoteEdit, toggleNotePin } from '../src/lib/notes';
 import { EDIT_SESSION_GAP } from '../src/lib/activity';
 import { localDateKey } from '../src/lib/utils';
 import { resetDatabase } from './helpers';
@@ -39,12 +39,15 @@ describe('笔记本地持久化', () => {
     expect(await db.categories.get(category.id)).toBeUndefined();
   });
 
-  it('删除笔记级联清理媒体、版本和统计', async () => {
+  it('回收站保留数据，彻底删除才级联清理', async () => {
     await initializeDatabase();
     const note = await createNote();
     await saveAsset(note.id, new File(['image'], 'a.png', { type: 'image/png' }));
     await openNote(note.id);
     await deleteNote(note.id);
+    expect((await db.notes.get(note.id))?.deletedAt).not.toBeNull();
+    expect(await db.assets.where('noteId').equals(note.id).count()).toBe(1);
+    await purgeNote(note.id);
     expect(await db.notes.get(note.id)).toBeUndefined();
     expect(await db.assets.where('noteId').equals(note.id).count()).toBe(0);
     expect(await db.stats.get(note.id)).toBeUndefined();

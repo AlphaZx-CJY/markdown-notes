@@ -26,6 +26,7 @@ import {
 import type { Asset, Note } from '../../types';
 import { createLivePreview, refreshLivePreview } from './livePreview';
 import { replaceInEditor } from '../../lib/replace';
+import { applyMarkdownFormat, type FormatKind } from '../../lib/editorFormat';
 
 export interface MarkdownEditorHandle {
   insert: (text: string) => void;
@@ -34,6 +35,7 @@ export interface MarkdownEditorHandle {
   search: (query: string, direction?: 1 | -1) => void;
   countMatches: (query: string) => number;
   replace: (query: string, replacement: string, all: boolean) => number;
+  format: (kind: FormatKind) => void;
   focus: () => void;
 }
 
@@ -127,6 +129,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       const view = viewRef.current;
       if (!view) return 0;
       return replaceInEditor(view, query, replacement, all);
+    },
+    format: (kind) => {
+      const view = viewRef.current;
+      if (view) applyMarkdownFormat(view, kind);
     },
     focus: () => viewRef.current?.focus(),
   }));
