@@ -1,0 +1,150 @@
+import { useMemo, useState } from 'react';
+import { BookOpen, Check, ChevronDown, Folder, FolderInput, FolderPlus, Home, Pin, Plus, Search, Settings, Tag, Trash2, X } from 'lucide-react';
+import { createCategory, deleteCategory, toggleNotePin, updateCategory, updateNote } from '../../lib/notes';
+import { showToast } from '../../lib/toast';
+import { formatDateTime } from '../../lib/utils';
+import type { BackupStatus, Category, Note } from '../../types';
+import { Modal } from '../Modal';
+
+interface SidebarProps {
+  notes: Note[];
+  categories: Category[];
+  selectedNoteId?: string;
+  isHome: boolean;
+  mobileOpen: boolean;
+  backupStatus: BackupStatus;
+  onCloseMobile: () => void;
+  onHome: () => void;
+  onOpen: (noteId: string) => void;
+  onNew: (categoryId?: string | null) => void;
+  onSearch: () => void;
+  onSettings: () => void;
+}
+
+export function Sidebar({ notes, categories, selectedNoteId, isHome, mobileOpen, backupStatus, onCloseMobile, onHome, onOpen, onNew, onSearch, onSettings }: SidebarProps) {
+  const [managing, setManaging] = useState(false);
+  const [newCategory, setNewCategory] = useState('');
+  const [movingNote, setMovingNote] = useState<Note | null>(null);
+  const { sortedCategories, pinned, groupedNotes, categoryCounts } = useMemo(() => {
+    const sorted = [...categories].sort((left, right) => left.sortOrder - right.sortOrder);
+    const pinnedNotes = notes
+      .filter((note) => note.pinned)
+      .sort((left, right) => (right.pinnedAt ?? 0) - (left.pinnedAt ?? 0));
+    const groups = new Map<string | null, Note[]>();
+    const counts = new Map<string, number>();
+    for (const note of notes) {
+      if (note.categoryId) counts.set(note.categoryId, (counts.get(note.categoryId) ?? 0) + 1);
+      if (note.pinned) continue;
+      const key = note.categoryId || null;
+      const group = groups.get(key);
+      if (group) group.push(note);
+      else groups.set(key, [note]);
+    }
+    for (const [key, group] of groups) {
+      groups.set(key, group.sort((left, right) => right.updatedAt - left.updatedAt));
+    }
+    return { sortedCategories: sorted, pinned: pinnedNotes, groupedNotes: groups, categoryCounts: counts };
+  }, [categories, notes]);
+
+  const renderNote = (note: Note) => (
+    <div className={`note-row ${selectedNoteId === note.id ? 'active' : ''}`} key={note.id}>
+      <button className="note-main" onClick={() => { onOpen(note.id); onCloseMobile(); }}>
+        <span className="note-title">{note.title}</span>
+        <span className="note-meta">{formatDateTime(note.updatedAt)}</span>
+      </button>
+      <div className="note-actions">
+        <button className="move-note-button" aria-label={`移动 ${note.title} 到分类`} title="移动到分类" onClick={() => setMovingNote(note)}><FolderInput size={14} /></button>
+        <button className={`pin-button ${note.pinned ? 'pinned' : ''}`} aria-label={note.pinned ? `取消置顶 ${note.title}` : `置顶 ${note.title}`} title={note.pinned ? '取消置顶' : '置顶'} onClick={() => void toggleNotePin(note)}><Pin size={13} fill={note.pinned ? 'currentColor' : 'none'} /></button>
+      </div>
+    </div>
+  );
+
+  const categoryBlock = (category: Category | null, categoryNotes: Note[]) => {
+    const categoryName = category?.name ?? '未分类';
+    return (
+      <div className="category-shell" key={category?.id ?? 'uncategorized'}>
+        <details className="category-block" open>
+          <summary className="category-header"><ChevronDown size={13} /><span className="category-dot" /><span className="category-name">{categoryName}</span><small>{categoryNotes.length}</small></summary>
+          <div className="note-list">{categoryNotes.map(renderNote)}{!categoryNotes.length && <p className="category-empty">暂无笔记</p>}</div>
+        </details>
+        <button className="category-add icon-button" aria-label={`在${categoryName}下新建笔记`} title={`在${categoryName}下新建笔记`} onClick={() => onNew(category?.id ?? null)}><Plus size={14} /></button>
+      </div>
+    );
+  };
+
+  const moveToCategory = async (categoryId: string | null) => {
+    if (!movingNote) return;
+    try {
+      await updateNote(movingNote.id, { categoryId });
+      showToast(`已移动到${categories.find((category) => category.id === categoryId)?.name ?? '未分类'}`);
+      setMovingNote(null);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '移动笔记失败', 'error');
+    }
+  };
+
+  return (
+    <>
+      {mobileOpen && <button className="sidebar-backdrop open" aria-label="关闭侧栏" onClick={onCloseMobile} />}
+      <aside id="note-sidebar" className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`}>
+        <div className="brand">
+          <div className="brand-mark">拾</div>
+          <div className="brand-copy"><strong>拾墨</strong><span>SHIMO NOTES</span></div>
+          <button className="icon-button sidebar-mobile-close" onClick={onCloseMobile} aria-label="关闭侧栏"><X size={18} /></button>
+        </div>
+        <div className="sidebar-actions">
+          <button className={`nav-item ${isHome ? 'active' : ''}`} onClick={() => { onHome(); onCloseMobile(); }}><Home size={17} />首页</button>
+          <button className="nav-item" onClick={onSearch}><Search size={17} />全局搜索<kbd>⇧ F</kbd></button>
+          <button className="new-note-button" onClick={() => onNew()}><Plus size={17} />新建笔记<span>Ctrl Alt N</span></button>
+        </div>
+        <div className="sidebar-scroll">
+          {pinned.length > 0 && <section className="sidebar-section pinned-section"><div className="section-heading"><span><Pin size={12} />已置顶</span><small>{pinned.length}</small></div><div className="note-list">{pinned.map(renderNote)}</div></section>}
+          <section className="sidebar-section">
+            <div className="section-heading"><span><Folder size={12} />笔记分类</span><button className="icon-button" aria-label="管理分类" onClick={() => setManaging(true)}><FolderPlus size={15} /></button></div>
+            {sortedCategories.map((category) => categoryBlock(category, groupedNotes.get(category.id) ?? []))}
+            {categoryBlock(null, groupedNotes.get(null) ?? [])}
+          </section>
+        </div>
+        <div className="sidebar-footer">
+          <button className={`sync-footer status-${backupStatus.phase}`} onClick={onSettings} title={backupStatus.message}>
+            <span className="sync-indicator"><i />{backupStatus.phase === 'synced' ? '目录已备份' : backupStatus.phase === 'syncing' ? '正在备份' : backupStatus.phase === 'error' ? '备份异常' : '本地存储'}</span>
+            <Settings size={16} />
+          </button>
+          <p><BookOpen size={12} />{notes.length} 篇笔记 · 本地优先</p>
+        </div>
+      </aside>
+      {managing && <Modal title="管理笔记分类" eyebrow="CATEGORIES" onClose={() => setManaging(false)}>
+        <div className="category-manager">
+          <div className="category-create"><Tag size={17} /><input value={newCategory} placeholder="新分类名称" onChange={(event) => setNewCategory(event.target.value)} onKeyDown={(event) => {
+            if (event.key === 'Enter' && newCategory.trim()) {
+              void createCategory(newCategory).then(() => { setNewCategory(''); showToast('分类已创建'); }).catch((error: Error) => showToast(error.message, 'error'));
+            }
+          }} /><button className="button button-primary button-sm" onClick={() => {
+            if (!newCategory.trim()) return;
+            void createCategory(newCategory).then(() => { setNewCategory(''); showToast('分类已创建'); }).catch((error: Error) => showToast(error.message, 'error'));
+          }}>添加</button></div>
+          {sortedCategories.map((category) => (
+            <div className="category-edit-row" key={category.id}>
+              <input defaultValue={category.name} aria-label="分类名称" onBlur={(event) => void updateCategory(category.id, event.target.value, category.color).catch((error: Error) => showToast(error.message, 'error'))} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+              <span>{categoryCounts.get(category.id) ?? 0} 篇</span>
+              <button className="icon-button danger" aria-label={`删除分类 ${category.name}`} onClick={() => {
+                if (!window.confirm(`删除分类“${category.name}”？所属笔记会移动到未分类。`)) return;
+                void deleteCategory(category.id).then(() => showToast('分类已删除，笔记已移至未分类'));
+              }}><Trash2 size={16} /></button>
+            </div>
+          ))}
+          {!categories.length && <p className="dialog-description">还没有分类，先创建一个吧。</p>}
+        </div>
+      </Modal>}
+      {movingNote && <Modal title="移动笔记" eyebrow="MOVE TO CATEGORY" onClose={() => setMovingNote(null)}>
+        <p className="dialog-description">将“{movingNote.title}”移动到：</p>
+        <div className="category-move-list">
+          <button onClick={() => void moveToCategory(null)}><FolderInput size={15} /><span>未分类</span>{!movingNote.categoryId && <Check size={15} />}</button>
+          {sortedCategories.map((category) => (
+            <button key={category.id} onClick={() => void moveToCategory(category.id)}><FolderInput size={15} /><span>{category.name}</span>{movingNote.categoryId === category.id && <Check size={15} />}</button>
+          ))}
+        </div>
+      </Modal>}
+    </>
+  );
+}
