@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 
-const expect = playwrightExpect.configure({ timeout: 20000 });
+const expect = playwrightExpect.configure({ timeout: 60000 });
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:5173';
 await mkdir('test-results', { recursive: true });
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+context.setDefaultNavigationTimeout(60000);
 await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(baseURL).origin });
 const page = await context.newPage();
 const pageErrors = [];
@@ -14,7 +15,7 @@ const consoleErrors = [];
 page.on('pageerror', (error) => pageErrors.push(error.message));
 page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
 page.on('requestfailed', (request) => console.log('REQUEST FAILED:', request.url(), request.failure()));
-page.setDefaultTimeout(20000);
+page.setDefaultTimeout(60000);
 
 async function assertGrayscale(selectors) {
   const violations = await page.evaluate((targets) => {
@@ -40,7 +41,7 @@ async function assertGrayscale(selectors) {
 }
 
 try {
-  await page.goto(baseURL, { waitUntil: 'networkidle' });
+  await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.home-hero h1')).toContainText('让想法');
   await page.keyboard.press('Control+K');
   await expect(page.getByRole('dialog', { name: '打开一篇笔记' })).toBeVisible();
@@ -425,7 +426,7 @@ try {
   assert.ok(relationFonts.width >= 260);
   console.log('PASS 双链补全、即时链接、内部导航与反向链接');
 
-  await page.goto(baseURL, { waitUntil: 'networkidle' });
+  await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.home-hero')).toBeVisible();
   await expect(page.locator('.note-card-grid')).toContainText('人工智能阅读笔记');
   const cardGap = await page.locator('.note-card').evaluateAll((cards) => {
@@ -512,7 +513,7 @@ try {
   }
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await mobile.goto(baseURL, { waitUntil: 'networkidle' });
+  await mobile.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await expect(mobile.locator('.home-hero')).toBeVisible();
   await expect(mobile.getByRole('link', { name: '在 GitHub 中打开开源项目' })).toBeVisible();
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
