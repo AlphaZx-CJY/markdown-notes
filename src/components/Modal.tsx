@@ -12,10 +12,15 @@ interface ModalProps {
 
 export function Modal({ title, eyebrow, onClose, children, wide = false, className = '' }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const panel = panelRef.current;
     const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onCloseRef.current();
       if (event.key !== 'Tab' || !panelRef.current) return;
       const focusable = panelRef.current.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]');
       const first = focusable[0];
@@ -31,9 +36,11 @@ export function Modal({ title, eyebrow, onClose, children, wide = false, classNa
     document.addEventListener('keydown', handler);
     return () => {
       document.removeEventListener('keydown', handler);
-      previous?.focus();
+      window.setTimeout(() => {
+        if (!panel?.isConnected && !document.querySelector('.modal-backdrop')) previousFocusRef.current?.focus();
+      }, 0);
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>

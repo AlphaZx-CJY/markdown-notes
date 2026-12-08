@@ -529,37 +529,76 @@ try {
   await expect(page.getByLabel('笔记分类')).toHaveValue('');
   console.log('PASS 分类内新建与笔记快捷移动分类');
 
-  await page.getByRole('button', { name: '管理分类' }).click();
+  const manageCategories = page.getByRole('button', { name: '管理分类', exact: true });
+  await expect(manageCategories).toHaveText('');
+  await expect(manageCategories).toHaveCSS('width', '28px');
+  await expect(manageCategories).toHaveCSS('height', '28px');
+  await manageCategories.click();
   await expect(page.getByRole('dialog', { name: '管理笔记分类' })).toBeVisible();
-  await page.getByPlaceholder('新分类名称').fill('临时分类');
+  const newCategoryInput = page.getByLabel('新分类名称');
+  await expect(newCategoryInput).toBeFocused();
+  await expect(page.locator('.category-create-input')).toHaveCSS('height', '48px');
+  await expect(page.locator('.category-create-input')).toHaveCSS('border-radius', '6px');
+  await expect(page.locator('.category-create-input')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.locator('.category-create-input')).toHaveCSS('border-color', 'rgb(111, 111, 111)');
+  await newCategoryInput.pressSequentially('FocusTest', { delay: 35 });
+  await expect(newCategoryInput).toHaveValue('FocusTest');
+  await expect(newCategoryInput).toBeFocused();
+  await newCategoryInput.fill('临时分类');
   await page.getByRole('button', { name: '添加', exact: true }).click();
   await expect(page.locator('.category-edit-row')).toHaveCount(2);
-  await page.locator('.category-edit-row').nth(1).getByLabel('分类名称').fill('临时分类改名');
-  await page.locator('.category-edit-row').nth(1).getByLabel('分类名称').press('Enter');
+  await expect(newCategoryInput).toHaveValue('');
+  await expect(newCategoryInput).toBeFocused();
+  await newCategoryInput.pressSequentially('NextDraft', { delay: 25 });
+  await expect(newCategoryInput).toHaveValue('NextDraft');
+  await expect(newCategoryInput).toBeFocused();
+  await newCategoryInput.fill('');
+
+  const renamedCategoryInput = page.locator('.category-edit-row').nth(1).getByLabel('分类名称');
+  await expect(renamedCategoryInput).toHaveValue('临时分类');
+  await expect(page.locator('.category-edit-row').nth(1).locator('.category-name-field')).toHaveCSS('border-radius', '6px');
+  await expect(page.locator('.category-edit-row').nth(1).locator('.category-name-field')).toHaveCSS('background-color', 'rgb(247, 247, 247)');
+  await renamedCategoryInput.fill('临时分类改名');
+  await expect(page.locator('.category-edit-row').nth(1).locator('.category-name-field')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await renamedCategoryInput.press('Enter');
   await expect(page.locator('.sidebar-scroll')).toContainText('临时分类改名');
-  await page.locator('.category-edit-row').nth(1).getByRole('button', { name: /删除分类/ }).click();
+  await expect(page.locator('.category-edit-row').nth(1).locator('.category-name-field')).toHaveCSS('background-color', 'rgb(247, 247, 247)');
+  await renamedCategoryInput.fill('不保存的名称');
+  await renamedCategoryInput.press('Escape');
+  await expect(renamedCategoryInput).toHaveValue('临时分类改名');
+  await expect(page.getByRole('dialog', { name: '管理笔记分类' })).toBeVisible();
+  await renamedCategoryInput.fill('   ');
+  await renamedCategoryInput.press('Enter');
+  await expect(renamedCategoryInput).toHaveValue('临时分类改名');
+  await expect(page.locator('.toast').last()).toContainText('分类名称不能为空');
+  await page.locator('.category-edit-row').nth(1).getByRole('button', { name: '删除分类 临时分类改名', exact: true }).click();
   const categoryConfirm = page.getByRole('dialog', { name: /删除分类“/ });
   await expect(categoryConfirm).toBeVisible();
   await categoryConfirm.getByRole('button', { name: '删除分类', exact: true }).click();
   await expect(page.locator('.toast').last()).toContainText('分类已删除');
   await expect(page.locator('.sidebar-scroll')).not.toContainText('临时分类改名');
 
-  await page.getByRole('button', { name: '管理分类' }).click();
-  await page.getByPlaceholder('新分类名称').fill('侧栏删除分类');
+  await manageCategories.click();
+  await page.getByLabel('新分类名称').fill('侧栏管理分类');
   await page.getByRole('button', { name: '添加', exact: true }).click();
   await page.getByRole('button', { name: '关闭对话框' }).click();
-  const sideShell = page.locator('.category-shell').filter({ hasText: '侧栏删除分类' });
+  await expect(manageCategories).toBeFocused();
+  const sideShell = page.locator('.category-shell').filter({ hasText: '侧栏管理分类' });
   await sideShell.hover();
-  await page.getByRole('button', { name: '重命名分类 侧栏删除分类' }).click();
+  await expect(sideShell.locator('.category-tools > button')).toHaveCount(2);
+  await expect(sideShell.locator('.category-header')).toHaveCSS('padding-right', '68px');
+  await page.getByRole('button', { name: '管理分类 侧栏管理分类', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '管理笔记分类' })).toBeVisible();
-  await page.getByRole('button', { name: '关闭对话框' }).click();
-  await sideShell.hover();
-  await page.getByRole('button', { name: '删除分类 侧栏删除分类' }).click();
+  const focusedCategoryInput = page.locator('.category-edit-row').nth(1).getByLabel('分类名称');
+  await expect(focusedCategoryInput).toHaveValue('侧栏管理分类');
+  await expect(focusedCategoryInput).toBeFocused();
+  assert.ok(await focusedCategoryInput.evaluate((input) => input.selectionStart === 0 && input.selectionEnd === input.value.length), '目标分类名称应被选中以便直接重命名');
+  await page.getByRole('button', { name: '删除分类 侧栏管理分类', exact: true }).click();
   await expect(page.getByRole('dialog', { name: /删除分类“/ })).toBeVisible();
   await page.getByRole('dialog', { name: /删除分类“/ }).getByRole('button', { name: '删除分类', exact: true }).click();
   await expect(page.locator('.toast').last()).toContainText('分类已删除');
-  await expect(page.locator('.sidebar-scroll')).not.toContainText('侧栏删除分类');
-  console.log('PASS 分类重命名、管理弹窗删除与侧栏直接删除');
+  await expect(page.locator('.sidebar-scroll')).not.toContainText('侧栏管理分类');
+  console.log('PASS 分类弹窗逐字输入、统一输入样式、重命名与删除');
 
   await page.locator('.workspace-header-actions .icon-button[title="删除笔记"]').click();
   const deleteDialog = page.getByRole('dialog', { name: '将笔记移至回收站？' });
@@ -634,6 +673,23 @@ try {
     return { width: button.width, left: button.left, right: button.right, sidebarRight: sidebar.right };
   });
   assert.ok(mobileFooter.width > 200 && mobileFooter.right <= mobileFooter.sidebarRight + 1);
+  await mobile.getByRole('button', { name: '管理分类', exact: true }).click();
+  await expect(mobile.getByRole('dialog', { name: '管理笔记分类' })).toBeVisible();
+  const mobileCategoryLayout = await mobile.evaluate(() => {
+    const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+    return {
+      viewport: window.innerWidth,
+      panel: rect('.modal-panel'),
+      createInput: rect('.category-create-input'),
+      createButton: rect('.category-create > .button'),
+      nameInput: rect('.category-name-field'),
+      deleteButton: rect('.category-edit-row > .icon-button'),
+    };
+  });
+  assert.ok(mobileCategoryLayout.panel.left >= 0 && mobileCategoryLayout.panel.right <= mobileCategoryLayout.viewport + 1, '分类弹窗不应超出移动端视口');
+  assert.ok(mobileCategoryLayout.createInput.right <= mobileCategoryLayout.createButton.left, '新建分类输入与添加按钮不应重叠');
+  assert.ok(mobileCategoryLayout.nameInput.right <= mobileCategoryLayout.deleteButton.left, '分类名称与删除按钮不应重叠');
+  await mobile.getByRole('button', { name: '关闭对话框' }).click();
   await mobile.screenshot({ path: 'test-results/notion-home-mobile.png', fullPage: true });
   await mobile.close();
   console.log('PASS 390px 移动端 Notion 布局与抽屉');
