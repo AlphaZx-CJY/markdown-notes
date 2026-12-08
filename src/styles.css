@@ -4190,6 +4190,31 @@ select:focus-visible {
   .line-jump-controls > .button { flex-basis: 64px; }
 }
 
+/* Repository shortcut ------------------------------------------------------ */
+.github-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.github-link:hover,
+.github-link:focus-visible {
+  background: #e5e5e5;
+  color: var(--ink);
+  outline: none;
+}
+@media screen and (max-width: 600px) {
+  .github-link { padding: 5px; }
+  .github-link span { display: none; }
+}
+
 /* Readable relation sidebar ------------------------------------------------ */
 .relation-panel {
   flex-basis: 296px;

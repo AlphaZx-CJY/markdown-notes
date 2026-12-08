@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertTriangle, Home, Menu, Plus, Search, Settings } from 'lucide-react';
+import { AlertTriangle, GitFork, Home, Menu, Plus, Search, Settings } from 'lucide-react';
 import { db } from './lib/db';
 import { createNote, initializeDatabase } from './lib/notes';
 import { useBackup } from './hooks/useBackup';
@@ -105,6 +105,7 @@ export default function App() {
             {selectedNote && <><span>/</span><strong>{selectedNote.title}</strong></>}
           </div>
           <div className="topbar-actions">
+            <a className="github-link" href="https://github.com/AlphaZx-CJY/markdown-notes" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 中打开开源项目" title="在 GitHub 中打开开源项目"><GitFork size={17} /><span>GitHub</span></a>
             <button className="topbar-search" onClick={() => setSearchMode('quick')}><Search size={16} /><span>快速打开</span><kbd>Ctrl K</kbd></button>
             <button className="icon-button topbar-new" aria-label="新建笔记" onClick={() => void newNote()}><Plus size={19} /></button>
             <button className="icon-button" aria-label="存储与备份设置" onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>

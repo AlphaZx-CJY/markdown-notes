@@ -42,6 +42,11 @@ try {
   await page.goto(baseURL, { waitUntil: 'networkidle' });
   await expect(page.locator('.home-hero h1')).toContainText('让想法');
   await expect(page.locator('.heatmap-card')).toBeVisible();
+  const repositoryLink = page.getByRole('link', { name: '在 GitHub 中打开开源项目' });
+  await expect(repositoryLink).toBeVisible();
+  await expect(repositoryLink).toHaveAttribute('href', 'https://github.com/AlphaZx-CJY/markdown-notes');
+  await expect(repositoryLink).toHaveAttribute('target', '_blank');
+  await expect(repositoryLink).toHaveAttribute('rel', /noopener noreferrer/);
   await page.getByRole('button', { name: '切换侧栏' }).click();
   await expect(page.locator('.app-shell')).toHaveClass(/sidebar-collapsed/);
   await expect(page.locator('.sidebar')).toBeHidden();
@@ -477,6 +482,7 @@ try {
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await mobile.goto(baseURL, { waitUntil: 'networkidle' });
   await expect(mobile.locator('.home-hero')).toBeVisible();
+  await expect(mobile.getByRole('link', { name: '在 GitHub 中打开开源项目' })).toBeVisible();
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 1, `移动端横向溢出 ${overflow}px`);
   const mobileLayout = await mobile.evaluate(() => {
