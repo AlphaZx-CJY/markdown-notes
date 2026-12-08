@@ -73,6 +73,11 @@ describe('CodeMirror 即时渲染', () => {
     views.push(view);
     view.dom.querySelector<HTMLInputElement>('.cm-task-checkbox')?.dispatchEvent(new Event('change'));
     expect(view.state.doc.toString()).toBe('- [x] 未完成\n\n');
+    expect(view.dom.querySelectorAll('.cm-task-checkbox')).toHaveLength(1);
+    view.dispatch({ selection: { anchor: 2 } });
+    expect(view.dom.querySelectorAll('.cm-task-checkbox')).toHaveLength(1);
+    view.dispatch({ changes: { from: view.state.doc.line(1).to, insert: '新增' } });
+    expect(view.dom.querySelectorAll('.cm-task-checkbox')).toHaveLength(1);
   });
 
   it('逐字输入并刷新装饰后只保留一个任务 Widget', () => {

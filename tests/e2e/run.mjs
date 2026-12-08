@@ -42,6 +42,7 @@ try {
   await page.goto(baseURL, { waitUntil: 'networkidle' });
   await expect(page.locator('.home-hero h1')).toContainText('让想法');
   await expect(page.locator('.heatmap-card')).toBeVisible();
+  await expect(page.locator('.category-shell[data-category-id="category-inbox"]')).toContainText('欢迎使用拾墨');
   const repositoryLink = page.getByRole('link', { name: '在 GitHub 中打开开源项目' });
   await expect(repositoryLink).toBeVisible();
   await expect(repositoryLink).toHaveAttribute('href', 'https://github.com/AlphaZx-CJY/markdown-notes');
@@ -252,6 +253,16 @@ try {
   await page.keyboard.press('Control+Home');
   await page.locator('.cm-task-checkbox').click();
   await expect(page.locator('.cm-task-checkbox')).toBeChecked();
+  await page.keyboard.press('Control+G');
+  await page.locator('.line-jump-popover input').fill('6:1');
+  await page.locator('.line-jump-popover button[type=submit]').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('X');
+  await expect(page.locator('.cm-task-checkbox')).toBeVisible();
+  await page.keyboard.press('Home');
+  await expect(page.locator('.cm-task-checkbox')).toBeVisible();
+  await page.keyboard.press('End');
+  await expect(page.locator('.cm-task-checkbox')).toBeVisible();
   const editableCell = page.locator('.cm-live-table td.cm-table-cell').first();
   await editableCell.fill('第一项更新');
   await editableCell.press('Enter');
@@ -286,6 +297,7 @@ try {
   assert.match(clipboard, /asset:/);
   await page.locator('.workspace-header-actions .icon-button[title="置顶"]').click();
   await expect(page.locator('.pinned-section')).toContainText('人工智能阅读笔记');
+  await expect(page.locator('.category-shell[data-category-id="category-inbox"]')).toContainText('人工智能阅读笔记');
   await expect(page.locator('.pinned-section .pin-button.pinned').first()).toHaveCSS('opacity', '1');
   console.log('PASS 全选复制源文保真与笔记置顶');
 

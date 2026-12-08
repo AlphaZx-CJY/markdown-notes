@@ -34,7 +34,6 @@ export function Sidebar({ notes, categories, selectedNoteId, isHome, mobileOpen,
     const counts = new Map<string, number>();
     for (const note of notes) {
       if (note.categoryId) counts.set(note.categoryId, (counts.get(note.categoryId) ?? 0) + 1);
-      if (note.pinned) continue;
       const key = note.categoryId || null;
       const group = groups.get(key);
       if (group) group.push(note);
@@ -62,7 +61,7 @@ export function Sidebar({ notes, categories, selectedNoteId, isHome, mobileOpen,
   const categoryBlock = (category: Category | null, categoryNotes: Note[]) => {
     const categoryName = category?.name ?? '未分类';
     return (
-      <div className="category-shell" key={category?.id ?? 'uncategorized'}>
+      <div className="category-shell" key={category?.id ?? 'uncategorized'} data-category-id={category?.id ?? 'uncategorized'}>
         <details className="category-block" open>
           <summary className="category-header"><ChevronDown size={13} /><span className="category-dot" /><span className="category-name">{categoryName}</span><small>{categoryNotes.length}</small></summary>
           <div className="note-list">{categoryNotes.map(renderNote)}{!categoryNotes.length && <p className="category-empty">暂无笔记</p>}</div>

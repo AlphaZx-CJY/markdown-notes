@@ -616,7 +616,7 @@ export function createLivePreview(options: LivePreviewOptions) {
             const task = /^(\s*[-+*]\s+)(\[[ xX]\])(?=\s)/.exec(line.text);
             if (task) {
               const from = line.from + task[1].length;
-              if (!activeLine(view, from, from + 3) && registerWidget(`task:${from}`)) {
+              if (registerWidget(`task:${from}`)) {
                 add(Decoration.replace({ widget: new CheckboxWidget(task[2] !== '[ ]', from) }).range(from, from + 3), true);
               }
             }
