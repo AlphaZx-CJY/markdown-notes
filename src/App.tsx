@@ -6,14 +6,32 @@ import { createNote, initializeDatabase } from './lib/notes';
 import { useBackup } from './hooks/useBackup';
 import { showToast } from './lib/toast';
 import { Dashboard } from './components/home/Dashboard';
+import { GlobalSearchDialog } from './components/search/GlobalSearchDialog';
 import type { JumpRequest } from './components/notes/NoteWorkspace';
 import { Sidebar } from './components/notes/Sidebar';
 import { ToastHost } from './components/ToastHost';
 
-const NoteWorkspace = lazy(() => import('./components/notes/NoteWorkspace').then((module) => ({ default: module.NoteWorkspace })));
+const NoteWorkspace = lazy(preloadNoteWorkspace);
+const SettingsDialog = lazy(preloadSettings);
 
-const GlobalSearchDialog = lazy(() => import('./components/search/GlobalSearchDialog').then((module) => ({ default: module.GlobalSearchDialog })));
-const SettingsDialog = lazy(() => import('./components/settings/SettingsDialog').then((module) => ({ default: module.SettingsDialog })));
+function loadNoteWorkspace() {
+  return import('./components/notes/NoteWorkspace').then((module) => ({ default: module.NoteWorkspace }));
+}
+function loadSettings() {
+  return import('./components/settings/SettingsDialog').then((module) => ({ default: module.SettingsDialog }));
+}
+let workspacePreload: ReturnType<typeof loadNoteWorkspace> | undefined;
+let settingsPreload: ReturnType<typeof loadSettings> | undefined;
+
+function preloadNoteWorkspace(): ReturnType<typeof loadNoteWorkspace> {
+  workspacePreload ??= loadNoteWorkspace();
+  return workspacePreload;
+}
+
+function preloadSettings(): ReturnType<typeof loadSettings> {
+  settingsPreload ??= loadSettings();
+  return settingsPreload;
+}
 
 function currentRoute(): { home: boolean; noteId?: string } {
   const match = /^#\/note\/([^/]+)/.exec(window.location.hash);
@@ -36,6 +54,20 @@ export default function App() {
   const activity = useLiveQuery(() => db.activity.toArray(), [], []) ?? [];
   const settings = useLiveQuery(() => db.settings.get('app'), [], undefined);
   const selectedNote = route.noteId ? notes.find((note) => note.id === route.noteId) : undefined;
+
+  useEffect(() => {
+    if (!ready) return;
+    const preload = () => {
+      void preloadNoteWorkspace();
+      void preloadSettings();
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(preload, { timeout: 2500 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timer = window.setTimeout(preload, 800);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
 
   useEffect(() => {
     if (!window.location.hash) window.history.replaceState(null, '', '#/home');
@@ -123,8 +155,8 @@ export default function App() {
           )}
         </div>
       </main>
-      <Suspense fallback={null}>
-        {searchMode && <GlobalSearchDialog notes={notes} categories={categories} quickOpen={searchMode === 'quick'} onClose={() => setSearchMode(null)} onOpen={openNote} />}
+      {searchMode && <GlobalSearchDialog notes={notes} categories={categories} quickOpen={searchMode === 'quick'} onClose={() => setSearchMode(null)} onOpen={openNote} />}
+      <Suspense fallback={<div className="modal-backdrop"><div className="modal-panel dialog-loading" role="status">正在加载设置…</div></div>}>
         {settingsOpen && settings && <SettingsDialog settings={settings} backupStatus={backup} onSync={backup.syncNow} onClose={() => setSettingsOpen(false)} />}
       </Suspense>
       <ToastHost />

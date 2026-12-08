@@ -25,6 +25,7 @@ export function GlobalSearchDialog({ notes, categories, quickOpen = false, onClo
   const [categoryId, setCategoryId] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const deferredQuery = useDeferredValue(query);
+  const categoryMap = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories]);
   const results = useMemo<SearchResult[]>(() => {
     if (deferredQuery.trim()) return searchNotes(notes, deferredQuery, categoryId || null);
     if (!quickOpen) return [];
@@ -64,14 +65,14 @@ export function GlobalSearchDialog({ notes, categories, quickOpen = false, onClo
             if (event.key === 'Enter' && results[safeActive]) { event.preventDefault(); openResult(results[safeActive]); }
           }}
         /><kbd>↵ 打开</kbd></div>
-        <select aria-label="按分类筛选" title={categories.find((category) => category.id === categoryId)?.name ?? '全部分类'} value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setActiveIndex(0); }}>
+        <select aria-label="按分类筛选" title={categoryMap.get(categoryId)?.name ?? '全部分类'} value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setActiveIndex(0); }}>
           <option value="">全部分类</option>
           {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
         </select>
       </div>
       <div className="search-results">
         {results.map((result, index) => {
-          const category = categories.find((item) => item.id === result.categoryId);
+          const category = result.categoryId ? categoryMap.get(result.categoryId) : undefined;
           return (
             <button className={`search-result ${index === safeActive ? 'active' : ''}`} title={result.line ? '打开笔记并跳转到匹配行' : '打开笔记'} key={`${result.noteId}:${result.line ?? 'title'}:${index}`} onMouseEnter={() => setActiveIndex(index)} onClick={() => openResult(result)}>
               <FileText size={18} />

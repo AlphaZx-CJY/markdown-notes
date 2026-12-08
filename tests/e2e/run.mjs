@@ -42,6 +42,12 @@ async function assertGrayscale(selectors) {
 try {
   await page.goto(baseURL, { waitUntil: 'networkidle' });
   await expect(page.locator('.home-hero h1')).toContainText('让想法');
+  await page.keyboard.press('Control+K');
+  await expect(page.getByRole('dialog', { name: '打开一篇笔记' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+F');
+  await expect(page.getByRole('dialog', { name: '在所有笔记中搜索' })).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.heatmap-card')).toBeVisible();
   await expect(page.locator('.category-shell[data-category-id="category-inbox"]')).toContainText('欢迎使用拾墨');
   const repositoryLink = page.getByRole('link', { name: '在 GitHub 中打开开源项目' });
@@ -491,6 +497,19 @@ try {
   await expect(deleteDialog.getByRole('button', { name: '删除笔记', exact: true })).toHaveClass(/button-primary/);
   await expect(deleteDialog.getByRole('button', { name: '删除笔记', exact: true })).not.toHaveClass(/button-danger/);
   await deleteDialog.getByRole('button', { name: '取消', exact: true }).click();
+
+  if (baseURL.includes('127.0.0.1:5173')) {
+    const delayedSettings = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await delayedSettings.route('**/src/components/settings/SettingsDialog.tsx*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await route.continue();
+    });
+    await delayedSettings.goto(baseURL, { waitUntil: 'domcontentloaded' });
+    await delayedSettings.getByRole('button', { name: '存储与备份设置' }).click();
+    await expect(delayedSettings.getByRole('status')).toHaveText('正在加载设置…');
+    await expect(delayedSettings.locator('.settings-section-title h3').first()).toBeVisible();
+    await delayedSettings.close();
+  }
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await mobile.goto(baseURL, { waitUntil: 'networkidle' });

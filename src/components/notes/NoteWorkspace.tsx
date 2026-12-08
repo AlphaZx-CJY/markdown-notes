@@ -36,7 +36,16 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { LinkPanel } from './LinkPanel';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
 
-const VersionHistory = lazy(() => import('../versions/VersionHistory').then((module) => ({ default: module.VersionHistory })));
+function loadVersionHistory() {
+  return import('../versions/VersionHistory').then((module) => ({ default: module.VersionHistory }));
+}
+let versionHistoryPreload: ReturnType<typeof loadVersionHistory> | undefined;
+function preloadVersionHistory(): ReturnType<typeof loadVersionHistory> {
+  versionHistoryPreload ??= loadVersionHistory();
+  return versionHistoryPreload;
+}
+
+const VersionHistory = lazy(preloadVersionHistory);
 
 export interface JumpRequest {
   id: number;
@@ -86,6 +95,11 @@ export function NoteWorkspace({ note, notes, categories, jumpRequest, onHome, on
 
   const assets = useLiveQuery(() => db.assets.where('noteId').equals(note.id).toArray(), [note.id], []) ?? [];
   const versions = useLiveQuery(() => db.versions.where('noteId').equals(note.id).toArray(), [note.id], []) ?? [];
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void preloadVersionHistory(), 600);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     setTitle(note.title);
