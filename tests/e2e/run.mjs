@@ -224,6 +224,7 @@ try {
   await page.getByRole('button', { name: '链接', exact: true }).click();
   await page.getByTitle('复制完整 Markdown', { exact: true }).click();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /\[格式化文本\]\(https:\/\/example.com\)/);
+  await expect(page.locator('.format-tools')).toHaveCSS('border-right-width', '0px');
   await openBlankNote(page.locator('.topbar-new'));
   await page.getByLabel('笔记标题').fill('人工智能阅读笔记');
   await page.getByLabel('笔记分类').selectOption('category-inbox');
@@ -527,6 +528,38 @@ try {
   await quickNote.locator('.note-main').click();
   await expect(page.getByLabel('笔记分类')).toHaveValue('');
   console.log('PASS 分类内新建与笔记快捷移动分类');
+
+  await page.getByRole('button', { name: '管理分类' }).click();
+  await expect(page.getByRole('dialog', { name: '管理笔记分类' })).toBeVisible();
+  await page.getByPlaceholder('新分类名称').fill('临时分类');
+  await page.getByRole('button', { name: '添加', exact: true }).click();
+  await expect(page.locator('.category-edit-row')).toHaveCount(2);
+  await page.locator('.category-edit-row').nth(1).getByLabel('分类名称').fill('临时分类改名');
+  await page.locator('.category-edit-row').nth(1).getByLabel('分类名称').press('Enter');
+  await expect(page.locator('.sidebar-scroll')).toContainText('临时分类改名');
+  await page.locator('.category-edit-row').nth(1).getByRole('button', { name: /删除分类/ }).click();
+  const categoryConfirm = page.getByRole('dialog', { name: /删除分类“/ });
+  await expect(categoryConfirm).toBeVisible();
+  await categoryConfirm.getByRole('button', { name: '删除分类', exact: true }).click();
+  await expect(page.locator('.toast').last()).toContainText('分类已删除');
+  await expect(page.locator('.sidebar-scroll')).not.toContainText('临时分类改名');
+
+  await page.getByRole('button', { name: '管理分类' }).click();
+  await page.getByPlaceholder('新分类名称').fill('侧栏删除分类');
+  await page.getByRole('button', { name: '添加', exact: true }).click();
+  await page.getByRole('button', { name: '关闭对话框' }).click();
+  const sideShell = page.locator('.category-shell').filter({ hasText: '侧栏删除分类' });
+  await sideShell.hover();
+  await page.getByRole('button', { name: '重命名分类 侧栏删除分类' }).click();
+  await expect(page.getByRole('dialog', { name: '管理笔记分类' })).toBeVisible();
+  await page.getByRole('button', { name: '关闭对话框' }).click();
+  await sideShell.hover();
+  await page.getByRole('button', { name: '删除分类 侧栏删除分类' }).click();
+  await expect(page.getByRole('dialog', { name: /删除分类“/ })).toBeVisible();
+  await page.getByRole('dialog', { name: /删除分类“/ }).getByRole('button', { name: '删除分类', exact: true }).click();
+  await expect(page.locator('.toast').last()).toContainText('分类已删除');
+  await expect(page.locator('.sidebar-scroll')).not.toContainText('侧栏删除分类');
+  console.log('PASS 分类重命名、管理弹窗删除与侧栏直接删除');
 
   await page.locator('.workspace-header-actions .icon-button[title="删除笔记"]').click();
   const deleteDialog = page.getByRole('dialog', { name: '将笔记移至回收站？' });

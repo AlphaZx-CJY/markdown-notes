@@ -3964,23 +3964,25 @@ select:focus-visible {
 }
 
 .category-shell { position: relative; }
-.category-shell .category-header { padding-right: 52px; }
-.category-add {
+.category-shell .category-header { padding-right: 96px; }
+.category-tools {
   position: absolute;
-  top: 6px;
+  top: 4px;
   right: 12px;
   z-index: 2;
-  width: 28px;
-  height: 28px;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   opacity: 0;
 }
-.category-shell:hover .category-add,
-.category-shell:focus-within .category-add,
-.category-add:focus-visible { opacity: 1; }
+.category-tools .icon-button { width: 26px; height: 26px; padding: 0; }
+.category-shell:hover .category-tools,
+.category-shell:focus-within .category-tools,
+.category-tools:focus-within { opacity: 1; }
 @media (hover: none) {
-  .category-add, .move-note-button { opacity: 1; }
+  .category-tools, .move-note-button { opacity: 1; }
 }
+.section-manage-button { width: auto; height: 24px; gap: 3px; padding: 0 7px; font-size: 12px; }
 .note-actions { display: flex; align-items: center; gap: 3px; margin-right: 4px; }
 .note-actions .pin-button { margin-right: 0; }
 .move-note-button {
@@ -4280,7 +4282,7 @@ select:focus-visible {
   .recycle-actions { width: 100%; justify-content: flex-end; }
 }
 
-.format-tools { padding-right: 8px; border-right: 1px solid var(--line); }
+.format-tools { padding-right: 8px; }
 .format-tools > button span { display: none; }
 .format-tools > button { min-width: 30px; padding-right: 7px; padding-left: 7px; }
 

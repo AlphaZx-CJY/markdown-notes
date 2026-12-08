@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, Check, ChevronDown, Folder, FolderInput, FolderPlus, Home, Pin, Plus, Search, Settings, Tag, Trash2, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Folder, FolderInput, FolderPlus, Home, Pencil, Pin, Plus, Search, Settings, Tag, Trash2, X } from 'lucide-react';
 import { createCategory, deleteCategory, toggleNotePin, updateCategory, updateNote } from '../../lib/notes';
 import { showToast } from '../../lib/toast';
 import { formatDateTime } from '../../lib/utils';
 import type { BackupStatus, Category, Note } from '../../types';
+import { ConfirmDialog } from '../ConfirmDialog';
 import { Modal } from '../Modal';
 
 interface SidebarProps {
@@ -27,6 +28,7 @@ export function Sidebar({ notes, categories, selectedNoteId, isHome, mobileOpen,
   const [managing, setManaging] = useState(false);
   const [newCategory, setNewCategory] = useState('');
   const [movingNote, setMovingNote] = useState<Note | null>(null);
+  const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
   const { sortedCategories, pinned, groupedNotes, categoryCounts } = useMemo(() => {
     const sorted = [...categories].sort((left, right) => left.sortOrder - right.sortOrder);
     const pinnedNotes = notes
@@ -68,7 +70,15 @@ export function Sidebar({ notes, categories, selectedNoteId, isHome, mobileOpen,
           <summary className="category-header"><ChevronDown size={13} /><span className="category-dot" /><span className="category-name">{categoryName}</span><small>{categoryNotes.length}</small></summary>
           <div className="note-list">{categoryNotes.map(renderNote)}{!categoryNotes.length && <p className="category-empty">暂无笔记</p>}</div>
         </details>
-        <button className="category-add icon-button" aria-label={`在${categoryName}下新建笔记`} title={`在${categoryName}下新建笔记`} onClick={() => onNew(category?.id ?? null)}><Plus size={14} /></button>
+        <div className="category-tools">
+          {category && (
+            <>
+              <button className="icon-button" aria-label={`重命名分类 ${category.name}`} title="重命名分类" onClick={() => setManaging(true)}><Pencil size={13} /></button>
+              <button className="icon-button danger" aria-label={`删除分类 ${category.name}`} title="删除分类" onClick={() => setDeletingCategory(category)}><Trash2 size={13} /></button>
+            </>
+          )}
+          <button className="category-add icon-button" aria-label={`在${categoryName}下新建笔记`} title={`在${categoryName}下新建笔记`} onClick={() => onNew(category?.id ?? null)}><Plus size={14} /></button>
+        </div>
       </div>
     );
   };
@@ -102,7 +112,7 @@ export function Sidebar({ notes, categories, selectedNoteId, isHome, mobileOpen,
         <div className="sidebar-scroll">
           {pinned.length > 0 && <section className="sidebar-section pinned-section"><div className="section-heading"><span><Pin size={12} />已置顶</span><small>{pinned.length}</small></div><div className="note-list">{pinned.map(renderNote)}</div></section>}
           <section className="sidebar-section">
-            <div className="section-heading"><span><Folder size={12} />笔记分类</span><button className="icon-button" aria-label="管理分类" onClick={() => setManaging(true)}><FolderPlus size={15} /></button></div>
+            <div className="section-heading"><span><Folder size={12} />笔记分类</span><button className="icon-button section-manage-button" aria-label="管理分类" title="新建、重命名或删除分类" onClick={() => setManaging(true)}><FolderPlus size={14} /><span>管理</span></button></div>
             {sortedCategories.map((category) => categoryBlock(category, groupedNotes.get(category.id) ?? []))}
             {categoryBlock(null, groupedNotes.get(null) ?? [])}
           </section>
@@ -129,15 +139,26 @@ export function Sidebar({ notes, categories, selectedNoteId, isHome, mobileOpen,
             <div className="category-edit-row" key={category.id}>
               <input defaultValue={category.name} aria-label="分类名称" onBlur={(event) => void updateCategory(category.id, event.target.value, category.color).catch((error: Error) => showToast(error.message, 'error'))} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
               <span>{categoryCounts.get(category.id) ?? 0} 篇</span>
-              <button className="icon-button danger" aria-label={`删除分类 ${category.name}`} onClick={() => {
-                if (!window.confirm(`删除分类“${category.name}”？所属笔记会移动到未分类。`)) return;
-                void deleteCategory(category.id).then(() => showToast('分类已删除，笔记已移至未分类'));
-              }}><Trash2 size={16} /></button>
+              <button className="icon-button danger" aria-label={`删除分类 ${category.name}`} onClick={() => { setManaging(false); setDeletingCategory(category); }}><Trash2 size={16} /></button>
             </div>
           ))}
           {!categories.length && <p className="dialog-description">还没有分类，先创建一个吧。</p>}
         </div>
       </Modal>}
+      {deletingCategory && <ConfirmDialog
+        title={`删除分类“${deletingCategory.name}”？`}
+        description={`该分类下的 ${categoryCounts.get(deletingCategory.id) ?? 0} 篇笔记会移动到未分类，笔记内容不受影响。`}
+        confirmLabel="删除分类"
+        destructive
+        onClose={() => setDeletingCategory(null)}
+        onConfirm={() => {
+          const target = deletingCategory;
+          setDeletingCategory(null);
+          void deleteCategory(target.id)
+            .then(() => showToast('分类已删除，笔记已移至未分类'))
+            .catch((error: Error) => showToast(error.message, 'error'));
+        }}
+      />}
       {movingNote && <Modal title="移动笔记" eyebrow="MOVE TO CATEGORY" onClose={() => setMovingNote(null)}>
         <p className="dialog-description">将“{movingNote.title}”移动到：</p>
         <div className="category-move-list">

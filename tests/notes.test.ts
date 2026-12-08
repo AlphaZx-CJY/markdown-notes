@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/lib/db';
-import { createCategory, createNote, deleteCategory, deleteNote, initializeDatabase, openNote, purgeNote, saveAsset, saveNoteEdit, toggleNotePin } from '../src/lib/notes';
+import { createCategory, createNote, deleteCategory, deleteNote, initializeDatabase, openNote, purgeNote, saveAsset, saveNoteEdit, toggleNotePin, updateCategory } from '../src/lib/notes';
 import { EDIT_SESSION_GAP } from '../src/lib/activity';
 import { localDateKey } from '../src/lib/utils';
 import { resetDatabase } from './helpers';
@@ -37,6 +37,14 @@ describe('笔记本地持久化', () => {
     await deleteCategory(category.id);
     expect(await db.notes.get(note.id)).toMatchObject({ categoryId: null });
     expect(await db.categories.get(category.id)).toBeUndefined();
+  });
+
+  it('分类可重命名且名称不能为空', async () => {
+    await initializeDatabase();
+    const category = await createCategory('旧名');
+    await updateCategory(category.id, '新名', category.color);
+    expect((await db.categories.get(category.id))?.name).toBe('新名');
+    await expect(updateCategory(category.id, '  ', category.color)).rejects.toThrow('分类名称不能为空');
   });
 
   it('回收站保留数据，彻底删除才级联清理', async () => {
