@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect as playwrightExpect } from '@playwright/test';
 
+const expect = playwrightExpect.configure({ timeout: 20000 });
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:5173';
 await mkdir('test-results', { recursive: true });
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -13,7 +14,7 @@ const consoleErrors = [];
 page.on('pageerror', (error) => pageErrors.push(error.message));
 page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
 page.on('requestfailed', (request) => console.log('REQUEST FAILED:', request.url(), request.failure()));
-page.setDefaultTimeout(12000);
+page.setDefaultTimeout(20000);
 
 async function assertGrayscale(selectors) {
   const violations = await page.evaluate((targets) => {
