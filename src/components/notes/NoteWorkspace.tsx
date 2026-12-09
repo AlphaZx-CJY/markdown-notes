@@ -25,12 +25,14 @@ import {
   ReplaceAll,
   Save,
   Search,
+  Send,
   TextQuote,
   Trash2,
   Video,
   X,
 } from 'lucide-react';
 import { db } from '../../lib/db';
+import { getBlogPublication } from '../../lib/blogPublications';
 import { copyText } from '../../lib/clipboard';
 import { directVideoMarkdown, imageMarkdown, videoMarkdown } from '../../lib/markdown';
 import { remapNoteReferences } from '../../lib/links';
@@ -39,10 +41,11 @@ import { createVersion, restoreVersion } from '../../lib/versions';
 import { normalizeLineTarget } from '../../lib/search';
 import { downloadBlob, safeFileName } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
-import type { Category, Note, NoteVersion } from '../../types';
+import type { BlogPublication, BlogSettings, Category, Note, NoteVersion } from '../../types';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { LinkPanel } from './LinkPanel';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
+import { PublishNoteDialog } from './PublishNoteDialog';
 
 function loadVersionHistory() {
   return import('../versions/VersionHistory').then((module) => ({ default: module.VersionHistory }));
@@ -67,13 +70,17 @@ interface NoteWorkspaceProps {
   notes: Note[];
   categories: Category[];
   jumpRequest?: JumpRequest;
+  blogSettings?: BlogSettings;
+  blogToken: string;
+  onBlogTokenChange: (token: string) => void;
+  onOpenSettings: () => void;
   onHome: () => void;
   onOpen: (noteId: string, line?: number, column?: number) => void;
 }
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
-export function NoteWorkspace({ note, notes, categories, jumpRequest, onHome, onOpen }: NoteWorkspaceProps) {
+export function NoteWorkspace({ note, notes, categories, jumpRequest, blogSettings, blogToken, onBlogTokenChange, onOpenSettings, onHome, onOpen }: NoteWorkspaceProps) {
   const [title, setTitle] = useState(note.title);
   const [content, setContent] = useState(note.content);
   const [saveState, setSaveState] = useState<SaveState>('saved');
@@ -89,6 +96,8 @@ export function NoteWorkspace({ note, notes, categories, jumpRequest, onHome, on
   const [searchIndex, setSearchIndex] = useState(0);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [replaceValue, setReplaceValue] = useState('');
+  const [showPublish, setShowPublish] = useState(false);
+  const [publishPublication, setPublishPublication] = useState<BlogPublication | undefined>();
   const editorRef = useRef<MarkdownEditorHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef(note);
@@ -346,6 +355,22 @@ export function NoteWorkspace({ note, notes, categories, jumpRequest, onHome, on
     showToast('已创建关联笔记并修复当前引用');
   };
 
+  const openBlogPublish = async () => {
+    try {
+      const latest = await flushSave();
+      noteRef.current = latest;
+      if (!blogSettings) {
+        showToast('请先配置个人博客仓库和公开地址', 'info');
+        onOpenSettings();
+        return;
+      }
+      setPublishPublication(await getBlogPublication(note.id, blogSettings));
+      setShowPublish(true);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '无法打开发布设置', 'error');
+    }
+  };
+
   const saveStateLabels: Record<SaveState, string> = {
     saved: '已保存', dirty: '待保存', saving: '保存中…', error: '保存失败',
   };
@@ -396,6 +421,7 @@ export function NoteWorkspace({ note, notes, categories, jumpRequest, onHome, on
 
           <button onClick={() => void saveManualVersion()} title="保存命名版本 Ctrl+S"><Save size={16} /><span>存版本</span></button>
           <button className={showVersions ? 'active' : ''} onClick={() => setShowVersions(true)} title="版本历史"><History size={16} /><span>历史</span><b>{versions.length}</b></button>
+          <button onClick={() => void openBlogPublish()} title="发布到个人博客"><Send size={16} /><span>发布</span></button>
           <button onClick={() => {
             downloadBlob(new Blob([content], { type: 'text/markdown;charset=utf-8' }), `${safeFileName(title, '笔记')}.md`);
           }} title="导出当前 Markdown"><Download size={16} /></button>
@@ -443,6 +469,17 @@ export function NoteWorkspace({ note, notes, categories, jumpRequest, onHome, on
         {showRelations && <LinkPanel note={note} content={content} notes={notes} onOpen={onOpen} onCreateForBrokenLink={(targetId, label) => void createForBrokenLink(targetId, label)} />}
       </div>
 
+      {showPublish && blogSettings && <PublishNoteDialog
+        note={noteRef.current}
+        assets={assets}
+        categoryName={categories.find((category) => category.id === note.categoryId)?.name ?? '未分类'}
+        settings={blogSettings}
+        token={blogToken}
+        initialPublication={publishPublication}
+        onTokenChange={onBlogTokenChange}
+        onPublished={setPublishPublication}
+        onClose={() => setShowPublish(false)}
+      />}
       {showVersions && <Suspense fallback={<div className="modal-backdrop"><div className="modal-panel history-loading">正在加载版本历史…</div></div>}>
         <VersionHistory currentContent={content} versions={versions} assets={assets} notes={notes} onClose={() => setShowVersions(false)} onRestore={restore} />
       </Suspense>}

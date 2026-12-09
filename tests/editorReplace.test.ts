@@ -32,6 +32,18 @@ describe('页内查找替换', () => {
     expect(literalView.state.doc.toString()).toBe('$&');
   });
 
+  it('优先替换当前选中的匹配，并在文档尾部回绕', () => {
+    const selectedView = editorWithText('人工智能');
+    selectedView.dispatch({ selection: { anchor: 0, head: 4 } });
+    expect(replaceInEditor(selectedView, '人工智能', 'AI', false)).toBe(1);
+    expect(selectedView.state.doc.toString()).toBe('AI');
+
+    const wrapView = editorWithText('目标\n其他');
+    wrapView.dispatch({ selection: { anchor: wrapView.state.doc.length } });
+    expect(replaceInEditor(wrapView, '目标', '替换', false)).toBe(1);
+    expect(wrapView.state.doc.toString()).toBe('替换\n其他');
+  });
+
   it('没有匹配时不修改文档', () => {
     const view = editorWithText('abc');
     expect(replaceInEditor(view, 'missing', 'x', false)).toBe(0);

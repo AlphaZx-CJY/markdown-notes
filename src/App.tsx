@@ -54,6 +54,7 @@ export default function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | undefined>();
+  const [blogToken, setBlogToken] = useState('');
   const backup = useBackup();
   const notes = useLiveQuery(() => db.notes.filter((note) => !note.deletedAt).toArray(), [], []) ?? [];
   const deletedNotes = useLiveQuery(async () => (await db.notes.filter((note) => Boolean(note.deletedAt)).sortBy('deletedAt')).reverse(), [], []) ?? [];
@@ -191,7 +192,7 @@ export default function App() {
             <a className="github-link" href="https://github.com/AlphaZx-CJY/markdown-notes" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 中打开开源项目" title="在 GitHub 中打开开源项目"><GitFork size={17} /><span>GitHub</span></a>
             <button className="topbar-search" onClick={() => setSearchMode('quick')}><Search size={16} /><span>快速打开</span><kbd>Ctrl K</kbd></button>
             <button className="icon-button topbar-new" aria-label="新建笔记" onClick={() => void newNote()}><Plus size={19} /></button>
-            <button className="icon-button" aria-label="存储与备份设置" onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>
+            <button className="icon-button" aria-label="应用设置" title="应用设置" onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>
           </div>
         </header>
         <div className="main-content">
@@ -199,7 +200,7 @@ export default function App() {
             <Dashboard notes={notes} categories={categories} stats={stats} activity={activity} onOpen={openNote} onQuickOpen={() => setSearchMode('quick')} onNew={() => void newNote()} />
           ) : selectedNote ? (
             <Suspense fallback={<div className="loading-screen"><span>正在铺开笔记…</span><i /></div>}>
-              <NoteWorkspace key={selectedNote.id} note={selectedNote} notes={notes} categories={categories} jumpRequest={jumpRequest} onHome={() => { window.location.hash = '#/home'; }} onOpen={openNote} />
+              <NoteWorkspace key={selectedNote.id} note={selectedNote} notes={notes} categories={categories} jumpRequest={jumpRequest} blogSettings={settings?.blog} blogToken={blogToken} onBlogTokenChange={setBlogToken} onOpenSettings={() => setSettingsOpen(true)} onHome={() => { window.location.hash = '#/home'; }} onOpen={openNote} />
             </Suspense>
           ) : (
             <div className="error-state"><AlertTriangle size={30} /><h1>这篇笔记不存在</h1><p>它可能已被删除，或当前链接来自另一个浏览器。</p><button className="button button-primary" onClick={() => { window.location.hash = '#/home'; }}>返回首页</button></div>
@@ -209,7 +210,7 @@ export default function App() {
       {searchMode === 'quick' && <CommandCenter notes={notes} categories={categories} currentNote={selectedNote} onClose={() => setSearchMode(null)} onOpen={openNote} onCommand={(commandId) => void executeCommand(commandId)} />}
       {searchMode === 'global' && <GlobalSearchDialog notes={notes} categories={categories} quickOpen={false} onClose={() => setSearchMode(null)} onOpen={openNote} />}
       <Suspense fallback={<div className="modal-backdrop"><div className="modal-panel dialog-loading" role="status">正在加载设置…</div></div>}>
-        {settingsOpen && settings && <SettingsDialog settings={settings} backupStatus={backup} onSync={backup.syncNow} onClose={() => setSettingsOpen(false)} />}
+        {settingsOpen && settings && <SettingsDialog settings={settings} backupStatus={backup} onSync={backup.syncNow} blogToken={blogToken} onBlogTokenChange={setBlogToken} onClose={() => setSettingsOpen(false)} />}
       </Suspense>
       {trashOpen && <RecycleBinDialog
         notes={deletedNotes}

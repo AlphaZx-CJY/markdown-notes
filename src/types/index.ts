@@ -62,6 +62,36 @@ export interface Activity {
 
 export type BackupPhase = 'unconfigured' | 'permission' | 'syncing' | 'synced' | 'error';
 
+export interface BlogSettings {
+  repository: string;
+  branch: string;
+  siteUrl: string;
+}
+
+export interface BlogPublicationMetadata {
+  title: string;
+  date: string;
+  category: string;
+  tags: string[];
+  summary: string;
+}
+
+export interface BlogPublication {
+  id: string;
+  noteId: string;
+  repository: string;
+  branch: string;
+  slug: string;
+  postPath: string;
+  remotePostSha: string;
+  commitSha: string;
+  commitUrl: string;
+  firstPublishedAt: number;
+  lastPublishedAt: number;
+  lastContentHash: string;
+  metadata: BlogPublicationMetadata;
+}
+
 export interface AppSettings {
   key: 'app';
   initialized: boolean;
@@ -70,6 +100,7 @@ export interface AppSettings {
   autoVersionLimit: number;
   lastBackupAt?: number;
   lastBackupError?: string;
+  blog?: BlogSettings;
 }
 
 export interface SyncState {

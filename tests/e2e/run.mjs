@@ -47,6 +47,50 @@ async function assertGrayscale(selectors) {
   assert.deepEqual(violations, [], `发现非灰度 UI：${violations.join('; ')}`);
 }
 
+const gitHubCalls = [];
+let remotePostSha = null;
+let headSha = 'head-1';
+let treeSha = 'tree-1';
+let objectCounter = 0;
+let createdBlobShas = [];
+const nextSha = (prefix) => `${prefix}-${++objectCounter}`;
+await page.route('https://api.github.com/**', async (route) => {
+  const request = route.request();
+  const url = new URL(request.url());
+  const method = request.method();
+  let body;
+  try { body = request.postDataJSON(); } catch { body = undefined; }
+  gitHubCalls.push({ method, path: url.pathname, body });
+  const respond = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+  if (method === 'GET' && url.pathname === '/repos/AlphaZx-CJY/blog') return respond({ permissions: { push: true } });
+  if (method === 'GET' && url.pathname === '/repos/AlphaZx-CJY/blog/branches/main') {
+    createdBlobShas = [];
+    return respond({ commit: { sha: headSha } });
+  }
+  if (method === 'GET' && url.pathname === `/repos/AlphaZx-CJY/blog/git/commits/${headSha}`) return respond({ tree: { sha: treeSha } });
+  if (method === 'GET' && url.pathname.startsWith('/repos/AlphaZx-CJY/blog/contents/posts/')) {
+    return remotePostSha ? respond({ sha: remotePostSha }) : respond({ message: 'Not Found' }, 404);
+  }
+  if (method === 'POST' && url.pathname === '/repos/AlphaZx-CJY/blog/git/blobs') {
+    const sha = nextSha('blob');
+    createdBlobShas.push(sha);
+    return respond({ sha });
+  }
+  if (method === 'POST' && url.pathname === '/repos/AlphaZx-CJY/blog/git/trees') {
+    treeSha = nextSha('tree');
+    return respond({ sha: treeSha });
+  }
+  if (method === 'POST' && url.pathname === '/repos/AlphaZx-CJY/blog/git/commits') {
+    headSha = nextSha('commit');
+    return respond({ sha: headSha, html_url: `https://github.com/AlphaZx-CJY/blog/commit/${headSha}` });
+  }
+  if (method === 'PATCH' && url.pathname === '/repos/AlphaZx-CJY/blog/git/refs/heads/main') {
+    [remotePostSha] = createdBlobShas;
+    return respond({ ref: 'refs/heads/main', object: { sha: headSha } });
+  }
+  return respond({ message: `Unhandled mock: ${method} ${url.pathname}` }, 500);
+});
+
 try {
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.home-hero h1')).toContainText('让想法');
@@ -171,7 +215,7 @@ try {
   assert.ok(Math.max(...heatmapControls.centers) - Math.min(...heatmapControls.centers) <= 1, '年份文字与箭头应垂直居中');
   const legendColors = await page.locator('.heatmap-legend .heat-day').evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).backgroundColor));
   assert.equal(new Set(legendColors).size, 5, '少到多应显示五个不同灰度等级');
-  await page.getByRole('button', { name: '存储与备份设置' }).click();
+  await page.getByRole('button', { name: '应用设置' }).click();
   await expect(page.locator('.settings-section-title h3').first()).toBeVisible();
   const readableFonts = await page.evaluate(() => ({
     settingsHeading: parseFloat(getComputedStyle(document.querySelector('.settings-section-title h3')).fontSize),
@@ -199,6 +243,14 @@ try {
   assert.equal(settingsControls.progressBorder, '1px');
   assert.ok(settingsControls.selectPadding >= 40 && settingsControls.arrowPosition.includes('14px'));
   assert.equal(settingsControls.selectBorder, '1px');
+  await page.getByLabel('博客仓库').fill('AlphaZx-CJY/blog');
+  await page.getByLabel('博客分支').fill('main');
+  await page.getByLabel('博客公开地址').fill('https://www.congjiye.com/blog/');
+  await page.getByLabel('GitHub Token', { exact: true }).fill('test-token');
+  await page.getByRole('button', { name: '保存博客设置', exact: true }).click();
+  await expect(page.locator('.toast').last()).toContainText('博客设置已保存');
+  await page.getByRole('button', { name: '测试连接', exact: true }).click();
+  await expect(page.locator('.toast').last()).toContainText('连接成功');
   await page.getByRole('button', { name: '关闭对话框' }).click();
   const navigation = await page.evaluate(() => performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd ?? 0);
   console.log(`PERF 首页 DOMContentLoaded: ${navigation.toFixed(1)}ms`);
@@ -465,7 +517,62 @@ try {
   assert.ok(relationFonts.width >= 260);
   console.log('PASS 双链补全、即时链接、内部导航与反向链接');
 
+  await page.locator('.note-row').filter({ hasText: '人工智能阅读笔记' }).locator('.note-main').last().click();
+  await expect(page.getByLabel('笔记标题')).toHaveValue('人工智能阅读笔记');
+  remotePostSha = 'existing-unrelated-post';
+  await page.getByTitle('发布到个人博客', { exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '发布到个人博客' })).toBeVisible();
+  await expect(page.getByLabel('发布用 GitHub Token')).toHaveValue('test-token');
+  await page.getByRole('button', { name: '发布文章', exact: true }).click();
+  await expect(page.locator('.publish-conflict')).toContainText('远端已存在同名文章');
+  await page.getByLabel('我已检查并确认覆盖远端文章').check();
+  await page.getByRole('button', { name: '确认覆盖并发布', exact: true }).click();
+  await expect(page.locator('.publish-success')).toContainText('文章提交成功');
+  assert.match(await page.getByRole('link', { name: '打开文章' }).getAttribute('href'), /\/posts\/note-[a-f0-9-]+\.html$/);
+  await page.getByRole('button', { name: '关闭对话框' }).click();
+
+  await page.getByTitle('发布到个人博客', { exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '更新博客文章' })).toBeVisible();
+  await page.getByLabel('博客文章摘要').fill('第二次发布摘要');
+  await page.getByRole('button', { name: '更新文章', exact: true }).click();
+  await expect(page.locator('.publish-success')).toContainText('文章提交成功');
+  await page.getByRole('button', { name: '关闭对话框' }).click();
+
+  remotePostSha = 'remote-manual-edit';
+  await page.getByTitle('发布到个人博客', { exact: true }).click();
+  await page.getByLabel('博客文章摘要').fill('第三次发布摘要');
+  await page.getByRole('button', { name: '更新文章', exact: true }).click();
+  await expect(page.locator('.publish-conflict')).toContainText('远端文章在上次发布后已被修改');
+  await page.getByLabel('我已检查并确认覆盖远端文章').check();
+  await page.getByRole('button', { name: '确认覆盖并发布', exact: true }).click();
+  await expect(page.locator('.publish-success')).toContainText('文章提交成功');
+  await page.getByRole('button', { name: '关闭对话框' }).click();
+
+  const publishCommits = gitHubCalls.filter((call) => call.method === 'POST' && call.path.endsWith('/git/commits'));
+  const refUpdates = gitHubCalls.filter((call) => call.method === 'PATCH' && call.path.includes('/git/refs/heads/'));
+  const treeCreations = gitHubCalls.filter((call) => call.method === 'POST' && call.path.endsWith('/git/trees'));
+  assert.equal(publishCommits.length, 3, '三次发布应各只有一个 commit');
+  assert.equal(refUpdates.length, 3);
+  assert.ok(refUpdates.every((call) => call.body.force === false), '所有分支更新必须 force:false');
+  assert.equal(treeCreations.length, 3);
+  assert.ok(treeCreations[0].body.tree.some((file) => /^posts\/note-.*\.md$/.test(file.path)));
+  assert.ok(treeCreations[0].body.tree.some((file) => file.path.startsWith('images/posts/')));
+  const firstMarkdownBlob = gitHubCalls.find((call) => call.method === 'POST' && call.path.endsWith('/git/blobs'));
+  const publishedMarkdown = Buffer.from(firstMarkdownBlob.body.content, 'base64').toString('utf8');
+  assert.match(publishedMarkdown, /title: "人工智能阅读笔记"/);
+  assert.match(publishedMarkdown, /published: true/);
+  assert.ok(!publishedMarkdown.includes('asset:'), '发布正文不能残留本地 asset 协议');
+  assert.match(publishedMarkdown, /\/images\/posts\//);
+  console.log('PASS 博客同名确认、更新、远端冲突、附件与单提交发布');
+
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '应用设置' }).click();
+  await expect(page.getByLabel('博客仓库')).toHaveValue('AlphaZx-CJY/blog');
+  await expect(page.getByLabel('博客分支')).toHaveValue('main');
+  await expect(page.getByLabel('博客公开地址')).toHaveValue('https://www.congjiye.com/blog');
+  await expect(page.getByLabel('GitHub Token', { exact: true })).toHaveValue('');
+  await page.getByRole('button', { name: '关闭对话框' }).click();
+  console.log('PASS 博客设置持久化且 Token 仅保存在内存');
   await expect(page.locator('.home-hero')).toBeVisible();
   await expect(page.locator('.note-card-grid')).toContainText('人工智能阅读笔记');
   const cardGap = await page.locator('.note-card').evaluateAll((cards) => {
@@ -586,7 +693,13 @@ try {
   const sideShell = page.locator('.category-shell').filter({ hasText: '侧栏管理分类' });
   await sideShell.hover();
   await expect(sideShell.locator('.category-tools > button')).toHaveCount(2);
-  await expect(sideShell.locator('.category-header')).toHaveCSS('padding-right', '68px');
+  await expect(sideShell.locator('.category-header')).toHaveCSS('padding-right', '84px');
+  const categoryActionGap = await sideShell.evaluate((shell) => {
+    const count = shell.querySelector('.category-header > small').getBoundingClientRect();
+    const tools = shell.querySelector('.category-tools').getBoundingClientRect();
+    return tools.left - count.right;
+  });
+  assert.ok(categoryActionGap >= 12, `分类数字与操作按钮间距不足：${categoryActionGap}px`);
   await page.getByRole('button', { name: '管理分类 侧栏管理分类', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '管理笔记分类' })).toBeVisible();
   const focusedCategoryInput = page.locator('.category-edit-row').nth(1).getByLabel('分类名称');
@@ -639,7 +752,7 @@ try {
       await route.continue();
     });
     await delayedSettings.goto(baseURL, { waitUntil: 'domcontentloaded' });
-    await delayedSettings.getByRole('button', { name: '存储与备份设置' }).click();
+    await delayedSettings.getByRole('button', { name: '应用设置' }).click();
     await expect(delayedSettings.getByRole('status')).toHaveText('正在加载设置…');
     await expect(delayedSettings.locator('.settings-section-title h3').first()).toBeVisible();
     await delayedSettings.close();
@@ -673,6 +786,12 @@ try {
     return { width: button.width, left: button.left, right: button.right, sidebarRight: sidebar.right };
   });
   assert.ok(mobileFooter.width > 200 && mobileFooter.right <= mobileFooter.sidebarRight + 1);
+  const mobileCategoryGap = await mobile.locator('.category-shell').first().evaluate((shell) => {
+    const count = shell.querySelector('.category-header > small').getBoundingClientRect();
+    const tools = shell.querySelector('.category-tools').getBoundingClientRect();
+    return tools.left - count.right;
+  });
+  assert.ok(mobileCategoryGap >= 12, `移动端分类数字与操作按钮间距不足：${mobileCategoryGap}px`);
   await mobile.getByRole('button', { name: '管理分类', exact: true }).click();
   await expect(mobile.getByRole('dialog', { name: '管理笔记分类' })).toBeVisible();
   const mobileCategoryLayout = await mobile.evaluate(() => {

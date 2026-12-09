@@ -20,8 +20,13 @@ export function replaceInEditor(
     return matches;
   }
 
-  const cursor = query.getCursor(view.state.doc, view.state.selection.main.to);
-  const next = cursor.next();
+  const selection = view.state.selection.main;
+  if (view.state.doc.sliceString(selection.from, selection.to) === search) {
+    return replaceNext(view) ? 1 : 0;
+  }
+
+  let next = query.getCursor(view.state.doc, selection.to).next();
+  if (next.done) next = query.getCursor(view.state.doc).next();
   if (next.done) return 0;
   view.dispatch({ selection: { anchor: next.value.from, head: next.value.to } });
   return replaceNext(view) ? 1 : 0;

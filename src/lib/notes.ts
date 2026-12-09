@@ -69,6 +69,7 @@ export async function initializeDatabase(): Promise<void> {
       autoVersionLimit: existing?.autoVersionLimit ?? 100,
       directoryHandle: existing?.directoryHandle,
       backupDirectoryName: existing?.backupDirectoryName,
+      blog: existing?.blog,
     });
   });
 }

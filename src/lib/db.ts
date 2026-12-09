@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type {
   Activity,
   AppSettings,
+  BlogPublication,
   Asset,
   Category,
   Note,
@@ -19,6 +20,7 @@ export class NotesDatabase extends Dexie {
   activity!: Table<Activity, string>;
   settings!: Table<AppSettings, string>;
   syncStates!: Table<SyncState, string>;
+  publications!: Table<BlogPublication, string>;
 
   constructor(name = 'shimo-markdown-notes') {
     super(name);
@@ -34,6 +36,9 @@ export class NotesDatabase extends Dexie {
     });
     this.version(2).stores({
       notes: 'id, categoryId, updatedAt, pinned, pinnedAt, deletedAt',
+    });
+    this.version(3).stores({
+      publications: 'id, noteId, repository, branch, lastPublishedAt',
     });
   }
 }

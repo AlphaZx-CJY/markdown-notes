@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Database, Download, FolderCheck, FolderInput, HardDrive, History, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
+import { Database, Download, FolderCheck, FolderInput, Globe, HardDrive, History, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
 import { exportZipBackup, importZipBackup } from '../../lib/backup';
+import { blogRepositoryUrl, normalizeBlogSettings } from '../../lib/blogConfig';
 import { requestBackupPermission, restoreFromBackupDirectory, selectBackupDirectory } from '../../lib/directoryBackup';
 import { db } from '../../lib/db';
 import { createNote, updateNote } from '../../lib/notes';
@@ -13,15 +14,20 @@ interface SettingsDialogProps {
   settings: AppSettings;
   backupStatus: BackupStatus;
   onSync: () => Promise<boolean>;
+  blogToken: string;
+  onBlogTokenChange: (token: string) => void;
   onClose: () => void;
 }
 
-export function SettingsDialog({ settings, backupStatus, onSync, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ settings, backupStatus, onSync, blogToken, onBlogTokenChange, onClose }: SettingsDialogProps) {
   const [busy, setBusy] = useState('');
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
   const storagePercent = storage ? Math.max(1, Math.min(100, storage.usage / storage.quota * 100)) : 0;
   const fileRef = useRef<HTMLInputElement>(null);
   const markdownFileRef = useRef<HTMLInputElement>(null);
+  const [blogRepository, setBlogRepository] = useState(settings.blog?.repository ?? '');
+  const [blogBranch, setBlogBranch] = useState(settings.blog?.branch ?? 'main');
+  const [blogSiteUrl, setBlogSiteUrl] = useState(settings.blog?.siteUrl ?? '');
 
   const refreshStorage = async () => {
     const estimate = await navigator.storage?.estimate?.();
@@ -38,9 +44,54 @@ export function SettingsDialog({ settings, backupStatus, onSync, onClose }: Sett
     } finally { setBusy(''); }
   };
 
+  const saveBlogSettings = async () => {
+    const blog = normalizeBlogSettings({ repository: blogRepository, branch: blogBranch, siteUrl: blogSiteUrl });
+    await db.settings.put({ ...settings, blog });
+    setBlogRepository(blog.repository);
+    setBlogBranch(blog.branch);
+    setBlogSiteUrl(blog.siteUrl);
+    showToast('博客设置已保存');
+  };
+
+  const testBlogConnection = async () => {
+    if (!blogToken.trim()) throw new Error('请输入 GitHub Token 后再测试连接。');
+    const blog = normalizeBlogSettings({ repository: blogRepository, branch: blogBranch, siteUrl: blogSiteUrl });
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${blogToken.trim()}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+    const repositoryResponse = await fetch(`https://api.github.com/repos/${blog.repository}`, { headers });
+    if (repositoryResponse.status === 401) throw new Error('GitHub Token 无效或已过期。');
+    if (!repositoryResponse.ok) throw new Error(`无法读取博客仓库（HTTP ${repositoryResponse.status}）。`);
+    const repository = await repositoryResponse.json() as { permissions?: { push?: boolean } };
+    if (repository.permissions?.push !== true) throw new Error('Token 没有该仓库的内容写权限，请检查 Contents: Read and write 授权。');
+    const branchResponse = await fetch(`https://api.github.com/repos/${blog.repository}/branches/${encodeURIComponent(blog.branch)}`, { headers });
+    if (branchResponse.status === 404) throw new Error(`博客分支 ${blog.branch} 不存在。`);
+    if (!branchResponse.ok) throw new Error(`无法读取博客分支（HTTP ${branchResponse.status}）。`);
+    showToast('连接成功，Token 具有目标仓库内容写权限');
+  };
+
   return (
-    <Modal title="存储与备份" eyebrow="LOCAL FIRST" onClose={onClose} wide>
+    <Modal title="应用设置" eyebrow="PREFERENCES" onClose={onClose} wide>
       <div className="settings-layout">
+        <section className="settings-section">
+          <div className="settings-section-title"><Globe size={19} /><div><h3>个人博客发布</h3><p>文章提交到博客仓库后，由现有 GitHub Actions 使用 blog-generator 构建。</p></div></div>
+          <div className="settings-blog-grid">
+            <label className="settings-field"><span>博客仓库</span><input className="settings-text-input" aria-label="博客仓库" value={blogRepository} placeholder="AlphaZx-CJY/blog" spellCheck={false} onChange={(event) => setBlogRepository(event.target.value)} /></label>
+            <label className="settings-field"><span>分支</span><input className="settings-text-input" aria-label="博客分支" value={blogBranch} placeholder="main" spellCheck={false} onChange={(event) => setBlogBranch(event.target.value)} /></label>
+            <label className="settings-field settings-field-wide"><span>博客公开地址</span><input className="settings-text-input" aria-label="博客公开地址" type="url" value={blogSiteUrl} placeholder="https://www.congjiye.com/blog/" onChange={(event) => setBlogSiteUrl(event.target.value)} /></label>
+            <label className="settings-field settings-field-wide"><span>GitHub Token（仅内存）</span><input className="settings-text-input" aria-label="GitHub Token" type="password" autoComplete="off" value={blogToken} placeholder="仅授权目标仓库 Contents 读写" onChange={(event) => onBlogTokenChange(event.target.value)} /></label>
+          </div>
+          <div className="settings-button-row">
+            <button className="button button-primary" disabled={!!busy} onClick={() => void run('blog-save', saveBlogSettings)}>保存博客设置</button>
+            <button className="button button-ghost" disabled={!!busy} onClick={() => void run('blog-test', testBlogConnection)}>{busy === 'blog-test' ? '正在测试…' : '测试连接'}</button>
+            {settings.blog && <a className="button button-ghost" href={settings.blog.siteUrl} target="_blank" rel="noopener noreferrer">打开博客</a>}
+            {settings.blog && <a className="button button-ghost" href={blogRepositoryUrl(settings.blog.repository)} target="_blank" rel="noopener noreferrer">博客仓库</a>}
+          </div>
+          <p className="settings-note">建议使用 fine-grained PAT，只授予目标仓库 Contents: Read and write。Token 不写入数据库或备份，刷新后需重新输入。</p>
+        </section>
+
         <section className="settings-section">
           <div className="settings-section-title"><FolderCheck size={19} /><div><h3>本地目录自动备份</h3><p>应用 → 目录单向同步，不读取目录中的手工修改。</p></div></div>
           <div className={`backup-status-card status-${backupStatus.phase}`}>
